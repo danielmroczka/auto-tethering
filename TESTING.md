@@ -18,11 +18,20 @@ This document defines the unit, integration, and functional testing strategy for
 ```
 HTML report: `auto-tethering-app/build/reports/tests/testDebugUnitTest/index.html`
 
-### Instrumented Integration Tests (Emulator / Device)
+### Instrumented Integration & UI Tests (Emulator / Device)
+Run the full reliable local suite (31 tests covering E2E service/DB/broadcast scenarios, Espresso UI flows, and activation sources):
 ```bash
-./gradlew connectedDebugAndroidTest --no-daemon
+# Linux / macOS
+./gradlew connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.labs.dm.auto_tethering.TetheringScenariosE2ETest,com.labs.dm.auto_tethering.UiFlowsEspressoTest,com.labs.dm.auto_tethering.ActivationSourcesIntegrationTest,com.labs.dm.auto_tethering.AppFlowsIntegrationTest \
+  --no-daemon
+
+# Windows (PowerShell)
+.\gradlew.bat connectedDebugAndroidTest `
+  "-Pandroid.testInstrumentationRunnerArguments.class=com.labs.dm.auto_tethering.TetheringScenariosE2ETest,com.labs.dm.auto_tethering.UiFlowsEspressoTest,com.labs.dm.auto_tethering.ActivationSourcesIntegrationTest,com.labs.dm.auto_tethering.AppFlowsIntegrationTest" `
+  --no-daemon
 ```
-Requires a booted Android emulator or connected physical device with USB debugging enabled.
+Requires a booted Android emulator (recommended: API 29 / Android 10) or connected physical device with USB debugging enabled. HTML report: `auto-tethering-app/build/reports/androidTests/connected/debug/index.html`.
 
 ### UI Smoke Test via `adb` + `monkey`
 ```bash

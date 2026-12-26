@@ -3,6 +3,7 @@ package com.labs.dm.auto_tethering;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.preference.PreferenceManager;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -57,7 +58,9 @@ public class ActivationSourcesIntegrationTest {
 
     @After
     public void tearDown() {
+        SystemClock.sleep(1000);
         context.stopService(new Intent(context, TetheringService.class));
+        SystemClock.sleep(300);
     }
 
     @Test

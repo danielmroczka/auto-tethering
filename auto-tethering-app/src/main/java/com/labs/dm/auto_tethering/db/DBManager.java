@@ -36,6 +36,19 @@ public class DBManager extends SQLiteOpenHelper {
         return instance;
     }
 
+    /**
+     * Closes the cached database helper and clears the singleton (used by tests to isolate state).
+     */
+    public static synchronized void resetInstance() {
+        if (instance != null) {
+            try {
+                instance.close();
+            } catch (Exception ignored) {
+            }
+            instance = null;
+        }
+    }
+
     private DBManager(Context context, String name) {
         super(context, name, null, DB_VERSION);
         this.context = context;

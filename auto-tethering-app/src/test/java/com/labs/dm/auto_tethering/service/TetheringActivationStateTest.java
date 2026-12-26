@@ -129,6 +129,7 @@ public class TetheringActivationStateTest {
         prefs.edit().clear().commit();
         Settings.Global.putInt(context.getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0);
 
+        DBManager.resetInstance();
         DBManager.getInstance(context).removeAllData();
 
         TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
@@ -144,8 +145,8 @@ public class TetheringActivationStateTest {
 
     @After
     public void tearDown() {
-        DBManager.getInstance(context).removeAllData();
         controller.destroy();
+        DBManager.resetInstance();
     }
 
     private void dispatch(String action) {
