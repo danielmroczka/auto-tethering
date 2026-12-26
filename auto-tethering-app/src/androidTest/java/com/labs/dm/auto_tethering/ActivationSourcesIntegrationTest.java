@@ -8,6 +8,7 @@ import android.preference.PreferenceManager;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import com.labs.dm.auto_tethering.db.CellGroup;
 import com.labs.dm.auto_tethering.db.Cellular;
 import com.labs.dm.auto_tethering.db.Cron;
 import com.labs.dm.auto_tethering.db.DBManager;
@@ -127,9 +128,18 @@ public class ActivationSourcesIntegrationTest {
     @Test
     public void cellularTriggerPersistsAndReadsFromDatabase() {
         DBManager db = DBManager.getInstance(context);
-        Cellular cell = new Cellular(260, 1, 1234, 5678, 52.2297, 21.0122, 1, 0);
-        long id = db.addOrUpdateCellular(cell);
-        assertThat(id >= 0 || !db.readCellular(0).isEmpty(), is(true));
+        CellGroup group = new CellGroup("test-group", "A", CellGroup.STATUS.ENABLED.getValue());
+        long groupId = db.addOrUpdateCellGroup(group);
+        if (groupId <= 0) {
+            groupId = db.loadCellGroup("A").get(0).getId();
+        }
+        Cellular cell = new Cellular(260, 1, 1234, 5678, 52.2297, 21.0122, 1, (int) groupId);
+        try {
+            long id = db.addOrUpdateCellular(cell);
+            assertThat(id >= 0 || !db.readCellular((int) groupId).isEmpty(), is(true));
+        } finally {
+            db.removeCellGroup((int) groupId);
+        }
     }
 
     @Test

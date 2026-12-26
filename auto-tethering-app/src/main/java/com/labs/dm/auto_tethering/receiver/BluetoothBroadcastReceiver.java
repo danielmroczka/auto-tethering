@@ -20,12 +20,14 @@ import static com.labs.dm.auto_tethering.TetherIntents.BT_DISCONNECTED;
 /**
  * Created by Daniel Mroczka on 28-Mar-17.
  */
-
 public class BluetoothBroadcastReceiver extends BroadcastReceiver {
     private static final String TAG = "BBR";
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (context == null || intent == null || intent.getAction() == null) {
+            return;
+        }
         if (BluetoothLock.fromTask) {
             BluetoothLock.fromTask = false;
             return;
@@ -47,24 +49,28 @@ public class BluetoothBroadcastReceiver extends BroadcastReceiver {
     }
 
     private void onActionDisconnected(Context context, Intent intent, boolean isTethering) {
-        BluetoothDevice bluetoothDevice;
         if (isTethering) {
-            bluetoothDevice = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            BluetoothDevice bluetoothDevice = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            String name = bluetoothDevice != null ? bluetoothDevice.getName() : null;
             Intent btIntent = new Intent(BT_DISCONNECTED);
-            btIntent.putExtra("name", bluetoothDevice.getName());
+            if (name != null) {
+                btIntent.putExtra("name", name);
+            }
             Utils.broadcast(context, btIntent);
         }
         BluetoothLock.connectedFromReceiver = false;
     }
 
     private void onActionConnected(Context context, Intent intent, boolean isTethering) {
-        BluetoothDevice bluetoothDevice;
         BluetoothLock.connectedFromReceiver = true;
-        bluetoothDevice = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+        BluetoothDevice bluetoothDevice = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+        if (bluetoothDevice == null || bluetoothDevice.getName() == null) {
+            return;
+        }
         if (!isTethering) {
             List<BluetoothDevice> devicesToCheck = Utils.getBluetoothDevices(context, true);
             for (BluetoothDevice device : devicesToCheck) {
-                if (device.getName() != null && device.getName().equals(bluetoothDevice.getName())) {
+                if (device != null && bluetoothDevice.getName().equals(device.getName())) {
                     MyLog.i(TAG, "New connection to " + bluetoothDevice.getName());
                     Intent btIntent = new Intent(BT_CONNECTED);
                     btIntent.putExtra("name", bluetoothDevice.getName());

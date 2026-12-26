@@ -27,6 +27,9 @@ public class ChargeBroadcastReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (context == null || intent == null || intent.getAction() == null) {
+            return;
+        }
         ServiceHelper helper = new ServiceHelper(context);
         Intent usbIntent = null;
         MyLog.i(TAG, intent.getAction());

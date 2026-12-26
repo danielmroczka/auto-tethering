@@ -4,8 +4,9 @@ import android.content.Context;
 import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
+
 import androidx.annotation.RequiresApi;
-import android.util.Log;
 
 import com.labs.dm.auto_tethering.MyLog;
 
@@ -22,60 +23,66 @@ public class OreoWiFiManager {
 
     private static final String TAG = OreoWiFiManager.class.getSimpleName();
 
-    private Context mContext;
+    private final Context mContext;
 
-    public OreoWiFiManager(Context c) {
-        mContext = c;
+    public OreoWiFiManager(Context context) {
+        this.mContext = context.getApplicationContext();
     }
 
-    public void startTethering(OnStartTetheringCallback callback, Handler handler) {
-
-        CallbackMaker cm = new CallbackMaker(mContext, callback);
-        Class<?> mSystemCallbackClazz = cm.getCallBackClass();
-        Object mSystemCallback = null;
+    public boolean startTethering(OnStartTetheringCallback callback, Handler handler) {
         try {
-            Constructor constructor = mSystemCallbackClazz.getDeclaredConstructor(int.class);
-            mSystemCallback = constructor.newInstance(0);
-
-        } catch (ReflectiveOperationException e) {
-            MyLog.e(TAG, e);
-        }
-
-        ConnectivityManager manager = mContext.getApplicationContext().getSystemService(ConnectivityManager.class);
-        Class callbackClass = null;
-        try {
-            try {
-                callbackClass = Class.forName("android.net.ConnectivityManager$OnStartTetheringCallback");
-            } catch (ClassNotFoundException e) {
-                MyLog.e(TAG, e);
+            CallbackMaker cm = new CallbackMaker(mContext, callback);
+            Class<?> systemCallbackClass = cm.getCallBackClass();
+            if (systemCallbackClass == null) {
+                MyLog.e(TAG, "Generated OnStartTetheringCallback class is null");
+                notifyFailed(callback);
+                return false;
             }
 
-            Method method = manager.getClass().getDeclaredMethod("startTethering", int.class, boolean.class, callbackClass, Handler.class);
+            Constructor<?> constructor = systemCallbackClass.getDeclaredConstructor(int.class);
+            Object systemCallback = constructor.newInstance(0);
 
-            if (method == null) {
-                Log.e(TAG, "ConnectivityManager:startTethering method not found");
-            } else {
-                method.invoke(manager, TETHERING_WIFI, false, mSystemCallback, handler);
+            ConnectivityManager manager = mContext.getSystemService(ConnectivityManager.class);
+            if (manager == null) {
+                MyLog.e(TAG, "ConnectivityManager is null");
+                notifyFailed(callback);
+                return false;
             }
-        } catch (ReflectiveOperationException e) {
+
+            Class<?> callbackClass = Class.forName("android.net.ConnectivityManager$OnStartTetheringCallback");
+            Method method = manager.getClass().getDeclaredMethod(
+                    "startTethering", int.class, boolean.class, callbackClass, Handler.class);
+
+            Handler effectiveHandler = handler != null ? handler : new Handler(Looper.getMainLooper());
+            method.invoke(manager, TETHERING_WIFI, false, systemCallback, effectiveHandler);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
             MyLog.e(TAG, e);
+            notifyFailed(callback);
+            return false;
         }
     }
 
-    public void stopTethering() {
-
-        ConnectivityManager manager = mContext.getApplicationContext().getSystemService(ConnectivityManager.class);
+    public boolean stopTethering() {
+        ConnectivityManager manager = mContext.getSystemService(ConnectivityManager.class);
+        if (manager == null) {
+            MyLog.e(TAG, "ConnectivityManager is null");
+            return false;
+        }
 
         try {
             Method method = manager.getClass().getDeclaredMethod("stopTethering", int.class);
-
-            if (method == null) {
-                Log.e(TAG, "stopTetheringMethod is null");
-            } else {
-                method.invoke(manager, TETHERING_WIFI);
-            }
-        } catch (ReflectiveOperationException e) {
+            method.invoke(manager, TETHERING_WIFI);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
             MyLog.e(TAG, e);
+            return false;
+        }
+    }
+
+    private void notifyFailed(OnStartTetheringCallback callback) {
+        if (callback != null) {
+            callback.onTetheringFailed();
         }
     }
 }

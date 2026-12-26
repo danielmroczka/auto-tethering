@@ -5,11 +5,12 @@ import android.app.IntentService;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
 import android.preference.PreferenceManager;
 import android.provider.Settings;
+
 import androidx.core.content.ContextCompat;
 
 import com.labs.dm.auto_tethering.MyLog;
@@ -32,17 +33,23 @@ public class WidgetService extends IntentService {
 
     @Override
     protected void onHandleIntent(Intent intent) {
-        if (checkPermissions()) return;
+        if (intent == null || checkPermissions()) {
+            return;
+        }
 
         boolean state = serviceHelper.isTetheringWiFi();
-        MyLog.i("WidgetService", "onHandleIntent, state=" + state + ", extras=" + intent.getExtras().toString());
+        MyLog.i("WidgetService", "onHandleIntent, state=" + state + ", extras=" + intent.getExtras());
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
         final int widgetId = intent.getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
 
         if (!serviceHelper.isServiceRunning(TetheringService.class) && prefs.getBoolean(key(widgetId, "start.service"), false)) {
             Intent serviceIntent = new Intent(this, TetheringService.class);
-            startService(serviceIntent);
-            new Handler().postDelayed(new Runnable() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent);
+            } else {
+                startService(serviceIntent);
+            }
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override
                 public void run() {
                     Intent onIntent = new Intent(TetherIntents.WIDGET);
@@ -66,7 +73,11 @@ public class WidgetService extends IntentService {
                 return true;
             }
 
-            String[] permissionsToGrant = new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.READ_PHONE_STATE};
+            String[] permissionsToGrant = new String[]{
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.READ_PHONE_STATE
+            };
 
             for (String permission : permissionsToGrant) {
                 if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
@@ -79,27 +90,11 @@ public class WidgetService extends IntentService {
     }
 
     private void changeState(boolean state, SharedPreferences prefs, int widgetId) {
-        if (prefs.getBoolean("widget." + widgetId + ".mobile", false)) {
-            internetAsyncTask(!state);
+        if (prefs.getBoolean(key(widgetId, "mobile"), false)) {
+            serviceHelper.setMobileDataEnabled(!state);
         }
-        if (prefs.getBoolean("widget." + widgetId + ".tethering", true)) {
-            tetheringAsyncTask(!state);
-        }
-    }
-
-    private class TurnOnTetheringAsyncTask extends AsyncTask<Boolean, Void, Void> {
-        @Override
-        protected Void doInBackground(Boolean... params) {
-            serviceHelper.setWifiTethering(params[0], null);
-            return null;
-        }
-    }
-
-    private class TurnOn3GAsyncTask extends AsyncTask<Boolean, Void, Void> {
-        @Override
-        protected Void doInBackground(Boolean... params) {
-            serviceHelper.setMobileDataEnabled(params[0]);
-            return null;
+        if (prefs.getBoolean(key(widgetId, "tethering"), true)) {
+            serviceHelper.setWifiTethering(!state, null);
         }
     }
 
@@ -107,14 +102,6 @@ public class WidgetService extends IntentService {
     public void onCreate() {
         super.onCreate();
         serviceHelper = new ServiceHelper(getApplicationContext());
-    }
-
-    private void tetheringAsyncTask(boolean state) {
-        new TurnOnTetheringAsyncTask().doInBackground(state);
-    }
-
-    private void internetAsyncTask(boolean state) {
-        new TurnOn3GAsyncTask().doInBackground(state);
     }
 
     private String key(int id, String key) {

@@ -15,27 +15,26 @@ import static android.net.ConnectivityManager.TYPE_MOBILE;
 import static android.net.ConnectivityManager.TYPE_WIFI;
 
 /**
- * Sends Intents once Mobile, WiFi of WiFi tethering state has changed
- * <p>
- * TetherIntents.EVENT_WIFI_ON
- * TetherIntents.EVENT_WIFI_OFF
- * TetherIntents.EVENT_MOBILE_ON
- * TetherIntents.EVENT_MOBILE_OFF
- * TetherIntents.EVENT_TETHER_ON - on tethering enabled (not triggers on enabling)
- * TetherIntents.EVENT_TETHER_OFF - on tethering disabled (not triggers on disabling)
+ * Translates system connectivity and WiFi AP broadcasts into internal app intents:
+ * EVENT_WIFI_ON / EVENT_WIFI_OFF
+ * EVENT_MOBILE_ON / EVENT_MOBILE_OFF
+ * EVENT_TETHER_ON / EVENT_TETHER_OFF / EVENT_TETHER_FAILED
  */
 public class NetworkConnectionReceiver extends BroadcastReceiver {
 
-    private final String WIFI_AP_STATE_CHANGED_ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED";
+    static final String WIFI_AP_STATE_CHANGED_ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED";
+    static final int WIFI_AP_STATE_FAILED = 14;
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (context == null || intent == null || intent.getAction() == null) {
+            return;
+        }
         String intentName = null;
 
         if (CONNECTIVITY_ACTION.equals(intent.getAction())) {
-
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-            NetworkInfo activeNetwork = cm.getActiveNetworkInfo();
+            NetworkInfo activeNetwork = cm != null ? cm.getActiveNetworkInfo() : null;
             if (activeNetwork != null) {
                 boolean connected = activeNetwork.isConnected();
                 if (activeNetwork.getType() == TYPE_WIFI) {
@@ -55,8 +54,9 @@ public class NetworkConnectionReceiver extends BroadcastReceiver {
             }
         } else if (WIFI_AP_STATE_CHANGED_ACTION.equals(intent.getAction())) {
             int state = intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, 0);
-
-            if (WifiManager.WIFI_STATE_ENABLED == state % 10) {
+            if (state == WIFI_AP_STATE_FAILED) {
+                intentName = TetherIntents.EVENT_TETHER_FAILED;
+            } else if (WifiManager.WIFI_STATE_ENABLED == state % 10) {
                 intentName = TetherIntents.EVENT_TETHER_ON;
             } else if (WifiManager.WIFI_STATE_DISABLED == state % 10) {
                 intentName = TetherIntents.EVENT_TETHER_OFF;

@@ -29,7 +29,6 @@ import com.labs.dm.auto_tethering.db.WiFiTethering;
 import com.labs.dm.auto_tethering.service.ServiceHelper;
 
 import java.io.BufferedReader;
-import java.io.FileNotFoundException;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -63,6 +62,9 @@ public class Utils {
     }
 
     public static int connectedClients() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return 0;
+        }
         int res = 0;
         BufferedReader br = null;
         try {
@@ -73,10 +75,8 @@ public class Utils {
                     res++;
                 }
             }
-        } catch (FileNotFoundException e) {
-            MyLog.e("connectedClients", e);
         } catch (IOException e) {
-            MyLog.e("connectedClients", e);
+            MyLog.w("connectedClients", e.getMessage());
         } finally {
             if (br != null) {
                 try {
@@ -170,7 +170,7 @@ public class Utils {
         List<Bluetooth> preferredDevices = DBManager.getInstance(context).readBluetooth();
         for (Bluetooth pref : preferredDevices) {
             for (BluetoothDevice device : allBondedDevices) {
-                if (device != null && device.getName().equals(pref.getName())) {
+                if (device != null && device.getName() != null && device.getName().equals(pref.getName())) {
                     devicesToCheck.add(device);
                     break;
                 }
@@ -197,7 +197,7 @@ public class Utils {
             public int compare(String deviceName1, String deviceName2) {
                 long lastConnectTime1 = prefs.getLong("bt.last.connect." + deviceName1, 0);
                 long lastConnectTime2 = prefs.getLong("bt.last.connect." + deviceName2, 0);
-                return (int) (lastConnectTime2 - lastConnectTime1);
+                return Long.compare(lastConnectTime2, lastConnectTime1);
             }
         });
         return list;
@@ -245,6 +245,9 @@ public class Utils {
     public static Cellular getCellInfo(Context context) {
         final TelephonyManager tel = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
         int mnc = 0, mcc = 0, lac = 0, cid = 0;
+        if (tel == null) {
+            return new Cellular(mcc, mnc, lac, cid);
+        }
         String networkOperator = tel.getNetworkOperator();
 
         if (!TextUtils.isEmpty(networkOperator) && networkOperator.length() > 3) {
@@ -256,16 +259,17 @@ public class Utils {
             }
         }
 
-        CellLocation cell = tel.getCellLocation();
-
-        if (cell != null) {
+        try {
+            CellLocation cell = tel.getCellLocation();
             if (cell instanceof GsmCellLocation) {
                 lac = ((GsmCellLocation) cell).getLac();
                 cid = ((GsmCellLocation) cell).getCid();
-            } else if (tel.getCellLocation() instanceof CdmaCellLocation) {
+            } else if (cell instanceof CdmaCellLocation) {
                 lac = ((CdmaCellLocation) cell).getSystemId();
                 cid = ((CdmaCellLocation) cell).getBaseStationId();
             }
+        } catch (SecurityException ex) {
+            MyLog.w("Utils", "Cannot access cell location: " + ex.getMessage());
         }
 
         return new Cellular(mcc, mnc, lac, cid);
@@ -326,12 +330,18 @@ public class Utils {
      * Get the last known location from a specific provider (network/gps)
      */
     private static Location getLocationByProvider(Context context, String provider) {
-        Location location = null;
         LocationManager locationManager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
-        if (locationManager.isProviderEnabled(provider)) {
-            location = locationManager.getLastKnownLocation(provider);
+        if (locationManager == null) {
+            return null;
         }
-        return location;
+        try {
+            if (locationManager.isProviderEnabled(provider)) {
+                return locationManager.getLastKnownLocation(provider);
+            }
+        } catch (SecurityException ex) {
+            MyLog.w("Location", "Missing location permission for provider " + provider);
+        }
+        return null;
     }
 
     public static void resetDataUsageStat(SharedPreferences prefs, long resetValue, long lastValue) {
@@ -386,7 +396,9 @@ public class Utils {
             netConfig.allowedKeyManagement.set(wifiTethering.getType().getCode());
             netConfig.hiddenSSID = wifiTethering.isHidden();
         }
-        wifi.saveConfiguration();
+        if (wifi != null) {
+            wifi.saveConfiguration();
+        }
         return netConfig;
     }
 

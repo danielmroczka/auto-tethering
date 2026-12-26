@@ -9,7 +9,7 @@ public class TetherIntents {
     }
 
     private static final String PREFIX = "com.labs.dm.auto_tethering.";
-    //Invents registered in TetherService
+    // Intents registered in TetheringService
     public static final String EXIT = PREFIX + "EXIT";
     public static final String RESUME = PREFIX + ".RESUME";
     public static final String TETHERING = "tethering";
@@ -34,7 +34,7 @@ public class TetherIntents {
     public static final String INTERNET_ON = "internet.on";
     public static final String INTERNET_OFF = "internet.off";
 
-    //Invents registered in MainActivity
+    // Intents registered in MainActivity
     public static final String CLIENTS = "clients";
     public static final String DATA_USAGE = "data.usage";
     public static final String UNLOCK = "unlock";
@@ -44,4 +44,5 @@ public class TetherIntents {
     public static final String EVENT_MOBILE_OFF = "mobile.off";
     public static final String EVENT_TETHER_ON = "on.tether.on";
     public static final String EVENT_TETHER_OFF = "on.tether.off";
+    public static final String EVENT_TETHER_FAILED = "on.tether.failed";
 }

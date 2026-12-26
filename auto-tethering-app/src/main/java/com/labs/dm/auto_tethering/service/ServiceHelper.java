@@ -15,21 +15,20 @@ import android.net.TrafficStats;
 import android.net.wifi.WifiConfiguration;
 import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
-import android.os.Build;
+import android.os.SystemClock;
 import android.preference.PreferenceManager;
-import android.widget.Toast;
 
 import com.labs.dm.auto_tethering.MyLog;
 import com.labs.dm.auto_tethering.service.tethering.TetheringBackend;
 import com.labs.dm.auto_tethering.service.tethering.TetheringBackendFactory;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.Set;
 
+import static android.os.BatteryManager.BATTERY_PLUGGED_AC;
 import static android.os.BatteryManager.BATTERY_PLUGGED_USB;
-import static android.os.SystemClock.currentThreadTimeMillis;
 
 /**
  * Helper class responsible for communication with WIFI and mobile services
@@ -70,7 +69,7 @@ public class ServiceHelper {
         IntentFilter ifilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         Intent batteryStatus = context.registerReceiver(null, ifilter);
         int chargePlug = batteryStatus != null ? batteryStatus.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) : 0;
-        return chargePlug == BATTERY_PLUGGED_USB || chargePlug == BatteryManager.BATTERY_PLUGGED_AC;
+        return chargePlug == BATTERY_PLUGGED_USB || chargePlug == BATTERY_PLUGGED_AC;
     }
 
     public float batteryLevel() {
@@ -122,18 +121,20 @@ public class ServiceHelper {
      */
     public boolean isConnectedOrConnectingToInternet() {
         ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-        return cm.getNetworkInfo(ConnectivityManager.TYPE_MOBILE).isConnectedOrConnecting();
+        NetworkInfo info = cm != null ? cm.getNetworkInfo(ConnectivityManager.TYPE_MOBILE) : null;
+        return info != null && info.isConnectedOrConnecting();
     }
 
     /**
      * Changing Wifi Tethering state
      *
-     * @param enable
+     * @param enable true to enable, false to disable
+     * @return true if the backend accepted the request
      */
-    public void setWifiTethering(boolean enable, WifiConfiguration netConfig) {
+    public boolean setWifiTethering(boolean enable, WifiConfiguration netConfig) {
         TetheringBackend backend = getBackend();
         MyLog.i(TAG, "setWifiTethering(" + enable + ") via " + backend.getName());
-        backend.setWifiTethering(enable, netConfig);
+        return backend.setWifiTethering(enable, netConfig);
     }
 
     /**
@@ -147,6 +148,9 @@ public class ServiceHelper {
     }
 
     private WifiConfiguration getWifiApConfiguration() {
+        if (wifiManager == null) {
+            return null;
+        }
         final Method method = getWifiManagerMethod("getWifiApConfiguration", wifiManager);
         if (method != null) {
             try {
@@ -171,6 +175,9 @@ public class ServiceHelper {
     @Deprecated
     public void usbTethering(boolean value) {
         ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) {
+            return;
+        }
         MyLog.d(TAG, "test enable usb tethering");
         String[] available = null;
         int code = -1;
@@ -242,10 +249,18 @@ public class ServiceHelper {
 
     private void setBlockingBluetoothStatus(boolean bluetoothStatus) {
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null) {
+            return;
+        }
         setBluetoothStatus(bluetoothStatus);
-        long time = currentThreadTimeMillis();
-        while (adapter.isEnabled() != bluetoothStatus && currentThreadTimeMillis() - time < TIMEOUT) {
-            // NO-OP
+        long start = SystemClock.elapsedRealtime();
+        while (adapter.isEnabled() != bluetoothStatus && SystemClock.elapsedRealtime() - start < TIMEOUT) {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
     }
 
@@ -253,10 +268,13 @@ public class ServiceHelper {
      * Retrieving bonded devices requires switched on Bluetooth connection.
      * In case if BT connection is not active it will turn on read all bonded devices and then restore to initial state.
      *
-     * @return
+     * @return set of bonded devices (never null)
      */
     public Set<BluetoothDevice> getBondedDevices(boolean keepConnected) {
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null) {
+            return Collections.emptySet();
+        }
         boolean state = adapter.isEnabled();
         if (!state) {
             setBlockingBluetoothStatus(true);
@@ -265,7 +283,7 @@ public class ServiceHelper {
         if (!state && !keepConnected) {
             adapter.disable();
         }
-        return pairedDevices;
+        return pairedDevices != null ? pairedDevices : Collections.emptySet();
     }
 
     public void enableWifi() {
@@ -273,7 +291,7 @@ public class ServiceHelper {
     }
 
     public boolean isWifiEnabled() {
-        return wifiManager.isWifiEnabled();
+        return wifiManager != null && wifiManager.isWifiEnabled();
     }
 
     public void registerReceiver(BroadcastReceiver receiver, String... actions) {

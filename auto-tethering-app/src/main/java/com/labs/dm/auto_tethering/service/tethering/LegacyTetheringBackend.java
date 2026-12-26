@@ -6,9 +6,11 @@ import android.net.ConnectivityManager;
 import android.net.wifi.WifiConfiguration;
 import android.net.wifi.WifiManager;
 import android.os.Build;
-import android.widget.Toast;
+import android.os.Handler;
+import android.os.Looper;
 
 import com.labs.dm.auto_tethering.MyLog;
+import com.labs.dm.auto_tethering.Utils;
 import com.labs.dm.auto_tethering.service.oreo.OnStartTetheringCallback;
 import com.labs.dm.auto_tethering.service.oreo.OreoWiFiManager;
 
@@ -17,7 +19,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 /**
- * Legacy reflection-based backend for Android 4.4 - 10 (API 19-29).
+ * Legacy reflection-based backend for Android 7.0 - 10 (API 24-29).
  */
 public class LegacyTetheringBackend implements TetheringBackend {
 
@@ -32,7 +34,7 @@ public class LegacyTetheringBackend implements TetheringBackend {
 
     @Override
     public boolean setWifiTethering(boolean enable, WifiConfiguration netConfig) {
-        if (enable && wifiManager != null) {
+        if (enable && wifiManager != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             setWifiEnabled(false);
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -44,11 +46,11 @@ public class LegacyTetheringBackend implements TetheringBackend {
                 if (method.getName().equals("setWifiApEnabled")) {
                     try {
                         MyLog.i(TAG, "setWifiTethering to " + enable);
-                        method.invoke(wifiManager, netConfig, enable);
-                        return true;
+                        Object result = method.invoke(wifiManager, netConfig, enable);
+                        return !(result instanceof Boolean) || (Boolean) result;
                     } catch (Exception ex) {
                         MyLog.e(TAG, "Switch on tethering", ex);
-                        Toast.makeText(context, ex.getMessage(), Toast.LENGTH_LONG).show();
+                        Utils.showToast(context, ex.getMessage());
                         return false;
                     }
                 }
@@ -59,20 +61,19 @@ public class LegacyTetheringBackend implements TetheringBackend {
             OnStartTetheringCallback callback = new OnStartTetheringCallback() {
                 @Override
                 public void onTetheringStarted() {
-                    Toast.makeText(context, "Tethering On", Toast.LENGTH_LONG).show();
+                    Utils.showToast(context, "Tethering ON");
                 }
 
                 @Override
                 public void onTetheringFailed() {
-                    Toast.makeText(context, "Tethering failed", Toast.LENGTH_LONG).show();
+                    Utils.showToast(context, "Tethering failed");
                 }
             };
             if (enable) {
-                oreoWifiManager.startTethering(callback, null);
+                return oreoWifiManager.startTethering(callback, new Handler(Looper.getMainLooper()));
             } else {
-                oreoWifiManager.stopTethering();
+                return oreoWifiManager.stopTethering();
             }
-            return true;
         }
     }
 
@@ -85,7 +86,7 @@ public class LegacyTetheringBackend implements TetheringBackend {
             final Method method = wifiManager.getClass().getDeclaredMethod("isWifiApEnabled");
             method.setAccessible(true);
             return Boolean.TRUE.equals(method.invoke(wifiManager));
-        } catch (IllegalAccessException | InvocationTargetException | NoSuchMethodException ex) {
+        } catch (IllegalAccessException | InvocationTargetException | NoSuchMethodException | SecurityException ex) {
             MyLog.e(TAG, ex);
         }
         return false;

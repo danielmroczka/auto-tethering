@@ -31,7 +31,7 @@ public class DBManager extends SQLiteOpenHelper {
 
     public static synchronized DBManager getInstance(Context context) {
         if (instance == null) {
-            instance = new DBManager(context);
+            instance = new DBManager(context.getApplicationContext());
         }
         return instance;
     }
@@ -142,10 +142,13 @@ public class DBManager extends SQLiteOpenHelper {
     }
 
     public boolean isOnWhiteList(final String ssn) {
+        if (ssn == null) {
+            return false;
+        }
         boolean res;
         Cursor cursor = null;
         try {
-            cursor = getReadableDatabase().rawQuery("SELECT 1 FROM SIMCARD where ssn = '" + ssn + "'", null);
+            cursor = getReadableDatabase().rawQuery("SELECT 1 FROM SIMCARD where ssn = ?", new String[]{ssn});
             res = cursor.getCount() > 0;
         } finally {
             if (cursor != null) {
@@ -156,7 +159,10 @@ public class DBManager extends SQLiteOpenHelper {
     }
 
     public int removeSimCard(final String ssn) {
-        return getWritableDatabase().delete(SimCard.NAME, "ssn='" + ssn + "'", null);
+        if (ssn == null) {
+            return 0;
+        }
+        return getWritableDatabase().delete(SimCard.NAME, "ssn=?", new String[]{ssn});
     }
 
     public List<Cron> getCrons() {
@@ -322,7 +328,7 @@ public class DBManager extends SQLiteOpenHelper {
         List<Cellular> list;
         Cursor cursor = null;
         try {
-            cursor = getReadableDatabase().rawQuery("SELECT c.id, c.mcc, c.mnc, c.lac, c.cid, c.lat, c.lon, c.status, c.cellgroup FROM CELLULAR c, CELL_GROUP g where c.cellgroup = g.id and g.type='" + type + "'", null);
+            cursor = getReadableDatabase().rawQuery("SELECT c.id, c.mcc, c.mnc, c.lac, c.cid, c.lat, c.lon, c.status, c.cellgroup FROM CELLULAR c, CELL_GROUP g where c.cellgroup = g.id and g.type=?", new String[]{type});
             list = new ArrayList<>(cursor.getCount());
             if (cursor.moveToFirst()) {
                 do {
@@ -345,7 +351,7 @@ public class DBManager extends SQLiteOpenHelper {
         List<Cellular> list;
         Cursor cursor = null;
         try {
-            cursor = getReadableDatabase().rawQuery("SELECT c.id, c.mcc, c.mnc, c.lac, c.cid, c.lat, c.lon, c.status, c.cellgroup FROM CELLULAR c, CELL_GROUP g where c.cellgroup = g.id and g.status = " + CellGroup.STATUS.ENABLED.getValue() + " and g.type='" + type + "'", null);
+            cursor = getReadableDatabase().rawQuery("SELECT c.id, c.mcc, c.mnc, c.lac, c.cid, c.lat, c.lon, c.status, c.cellgroup FROM CELLULAR c, CELL_GROUP g where c.cellgroup = g.id and g.status = ? and g.type=?", new String[]{String.valueOf(CellGroup.STATUS.ENABLED.getValue()), type});
             list = new ArrayList<>(cursor.getCount());
             if (cursor.moveToFirst()) {
                 do {

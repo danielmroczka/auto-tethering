@@ -12,7 +12,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.os.AsyncTask;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
@@ -38,6 +37,7 @@ import com.labs.dm.auto_tethering.receiver.NetworkConnectionReceiver;
 import com.labs.dm.auto_tethering.receiver.TetheringStateReceiver;
 import com.labs.dm.auto_tethering.receiver.TetheringWidgetProvider;
 
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Timer;
@@ -75,6 +75,7 @@ import static com.labs.dm.auto_tethering.TetherIntents.CHANGE_CELL;
 import static com.labs.dm.auto_tethering.TetherIntents.CHANGE_NETWORK_STATE;
 import static com.labs.dm.auto_tethering.TetherIntents.EVENT_MOBILE_OFF;
 import static com.labs.dm.auto_tethering.TetherIntents.EVENT_MOBILE_ON;
+import static com.labs.dm.auto_tethering.TetherIntents.EVENT_TETHER_FAILED;
 import static com.labs.dm.auto_tethering.TetherIntents.EVENT_TETHER_OFF;
 import static com.labs.dm.auto_tethering.TetherIntents.EVENT_TETHER_ON;
 import static com.labs.dm.auto_tethering.TetherIntents.EVENT_WIFI_OFF;
@@ -117,17 +118,20 @@ public class TetheringService extends IntentService {
     private static final int CHECK_DELAY = 5;
     private static final int NOTIFICATION_ID = 1234;
     private static final int MINUTE_IN_MS = 60000;
+    private static final long TETHERING_TIMEOUT_MS = 15000L;
 
     private boolean forceOff = false, forceOn = false;
     private boolean changeMobileState;
     private boolean initial3GStatus, initialTetheredStatus, initialBluetoothStatus, initialWifiStatus, wifiWasEnabled;
     private boolean tetheringProcessing;
+    private long tetheringProcessingSince;
     private boolean blockForceInternet;
     private boolean runFromActivity;
     private boolean flag = true;
     private boolean internetOn;
     private long lastAccess = getTime().getTimeInMillis();
     private BroadcastReceiver receiver;
+    private final List<BroadcastReceiver> dynamicReceivers = new ArrayList<>();
     private String lastNotificationTickerText;
     private String connectedDeviceName;
     private List<Cron> crons;
@@ -138,7 +142,7 @@ public class TetheringService extends IntentService {
     private TimerTask dataUsageTask, bluetoothTask;
     private MyPhoneStateListener myPhoneStateListener;
 
-    private enum ScheduleResult {
+    enum ScheduleResult {
         ON, OFF, NONE
     }
 
@@ -156,9 +160,9 @@ public class TetheringService extends IntentService {
 
     private Status previousStatus, status = Status.DEFAULT;
 
-    private static final String[] invents = {TETHERING, WIDGET, RESUME, EXIT, USB_ON, USB_OFF,
+    private static final String[] EVENTS = {TETHERING, WIDGET, RESUME, EXIT, USB_ON, USB_OFF,
             BT_STOP, BT_CONNECTED, BT_DISCONNECTED, BT_START_SEARCH, BT_START_TASKSEARCH, TEMPERATURE_ABOVE_LIMIT, TEMPERATURE_BELOW_LIMIT, CHANGE_NETWORK_STATE, TetherIntents.TETHER_ON, TetherIntents.TETHER_OFF, TetherIntents.INTERNET_ON, TetherIntents.INTERNET_OFF,
-            EVENT_TETHER_OFF, EVENT_TETHER_ON, EVENT_MOBILE_OFF, EVENT_MOBILE_ON, EVENT_WIFI_OFF, EVENT_WIFI_ON, SERVICE_ON, CHANGE_CELL, ACTION_BATTERY_CHANGED
+            EVENT_TETHER_OFF, EVENT_TETHER_ON, EVENT_TETHER_FAILED, EVENT_MOBILE_OFF, EVENT_MOBILE_ON, EVENT_WIFI_OFF, EVENT_WIFI_ON, SERVICE_ON, CHANGE_CELL, ACTION_BATTERY_CHANGED
     };
 
     public TetheringService() {
@@ -196,15 +200,20 @@ public class TetheringService extends IntentService {
     private void registerReceivers() {
         // Own receivers
         receiver = new TetheringServiceReceiver();
-        serviceHelper.registerReceiver(receiver, invents);
+        registerDynamicReceiver(receiver, EVENTS);
 
-        // Register receivers declared in Manifest
+        // Register receivers declared in Manifest (required dynamically on Android 8.0+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            serviceHelper.registerReceiver(new ChargeBroadcastReceiver(), ACTION_POWER_CONNECTED, ACTION_POWER_DISCONNECTED);
-            serviceHelper.registerReceiver(new TetheringWidgetProvider(), "android.appwidget.action.APPWIDGET_UPDATE");
-            serviceHelper.registerReceiver(new NetworkConnectionReceiver(), "android.net.conn.CONNECTIVITY_CHANGE", "android.net.wifi.WIFI_AP_STATE_CHANGED");
-            serviceHelper.registerReceiver(new TetheringStateReceiver(), "android.net.wifi.WIFI_AP_STATE_CHANGED");
+            registerDynamicReceiver(new ChargeBroadcastReceiver(), ACTION_POWER_CONNECTED, ACTION_POWER_DISCONNECTED);
+            registerDynamicReceiver(new TetheringWidgetProvider(), "android.appwidget.action.APPWIDGET_UPDATE");
+            registerDynamicReceiver(new NetworkConnectionReceiver(), "android.net.conn.CONNECTIVITY_CHANGE", "android.net.wifi.WIFI_AP_STATE_CHANGED");
+            registerDynamicReceiver(new TetheringStateReceiver(), "android.net.wifi.WIFI_AP_STATE_CHANGED");
         }
+    }
+
+    private void registerDynamicReceiver(BroadcastReceiver broadcastReceiver, String... actions) {
+        serviceHelper.registerReceiver(broadcastReceiver, actions);
+        dynamicReceivers.add(broadcastReceiver);
     }
 
     @Override
@@ -237,15 +246,18 @@ public class TetheringService extends IntentService {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         MyLog.i(TAG, "onStartCommand");
-        runFromActivity = intent.getBooleanExtra("runFromActivity", false);
-        int state = intent.getIntExtra("state", -1);
-        if (state == 1) {
-            execute(TETHER_OFF);
-        } else if (state == 0) {
-            execute(TETHER_ON);
-        }
-        if (intent.getBooleanExtra("usb.on", false)) {
-            sendBroadcast(new Intent(USB_ON));
+        runAsForeground();
+        if (intent != null) {
+            runFromActivity = intent.getBooleanExtra("runFromActivity", false);
+            int state = intent.getIntExtra("state", -1);
+            if (state == 1) {
+                execute(TETHER_OFF);
+            } else if (state == 0) {
+                execute(TETHER_ON);
+            }
+            if (intent.getBooleanExtra("usb.on", false)) {
+                sendBroadcast(new Intent(USB_ON));
+            }
         }
 
         return super.onStartCommand(intent, flags, startId);
@@ -299,7 +311,7 @@ public class TetheringService extends IntentService {
 
                 long usage = ServiceHelper.getDataUsage() + prefs.getLong("data.usage.removeAllData.value", 0);
                 String dataLimitValue = prefs.getString("data.limit.value", "0");
-                int dataLimit = Integer.parseInt(dataLimitValue.isEmpty() ? "0" : dataLimitValue);
+                int dataLimit = Utils.strToInt(dataLimitValue, 0);
 
                 if (prefs.getBoolean("data.limit.on", false) && (usage / (1048576f) > dataLimit)) {
                     execute(DATA_USAGE_EXCEED_LIMIT);
@@ -329,7 +341,8 @@ public class TetheringService extends IntentService {
             execute(CELL_INTERNET_TETHER_ON);
         } else if (serviceHelper.isTetheringWiFi() && isOnDeactivationList) {
             execute(CELL_INTERNET_TETHER_OFF);
-        } else if (!isOnActivationList && (status == Status.ACTIVATED_ON_CELL || status == Status.DEACTIVATED_ON_CELL)) {
+        } else if (serviceHelper.isTetheringWiFi() && !isOnActivationList
+                && (status == Status.ACTIVATED_ON_CELL || status == Status.DEACTIVATED_ON_CELL)) {
             execute(CELL_INTERNET_TETHER_OFF);
         }
     }
@@ -378,15 +391,25 @@ public class TetheringService extends IntentService {
         }
 
         if (tetheringProcessing) {
-            return false;
+            if (System.currentTimeMillis() - tetheringProcessingSince < TETHERING_TIMEOUT_MS) {
+                return false;
+            }
+            MyLog.w(TAG, "Resetting stale tetheringProcessing lock after timeout");
+            tetheringProcessing = false;
         }
 
         tetheringProcessing = true;
+        tetheringProcessingSince = System.currentTimeMillis();
         if (state && !serviceHelper.isTetheringWiFi()) {
             wifiWasEnabled = serviceHelper.isWifiEnabled();
         }
 
-        new TurnOnTetheringAsyncTask().doInBackground(state);
+        updateLastAccess();
+        boolean dispatched = serviceHelper.setWifiTethering(state, getDefaultWifiConfiguration(TetheringService.this, prefs));
+        if (!dispatched) {
+            tetheringProcessing = false;
+            return false;
+        }
         return true;
     }
 
@@ -408,7 +431,8 @@ public class TetheringService extends IntentService {
             return false;
         }
 
-        new TurnOn3GAsyncTask().doInBackground(state);
+        internetOn = state;
+        serviceHelper.setMobileDataEnabled(state);
         return true;
     }
 
@@ -455,37 +479,56 @@ public class TetheringService extends IntentService {
      * @return ScheduleResult
      */
     private ScheduleResult scheduler() {
-        Calendar now = getTime();
         onChangeProperties();
-        boolean state = false, changed = false;
+        return evaluateSchedule(crons, getTime(), CHECK_DELAY);
+    }
+
+    static ScheduleResult evaluateSchedule(List<Cron> crons, Calendar now, int checkDelaySeconds) {
+        if (crons == null || crons.isEmpty()) {
+            return ScheduleResult.NONE;
+        }
+        boolean state = false;
+        boolean changed = false;
+        long nowMs = now.getTimeInMillis();
+        int dayBit = (int) Math.pow(2, adapterDayOfWeek(now.get(Calendar.DAY_OF_WEEK)));
+
         for (Cron cron : crons) {
-            boolean matchedMask = (cron.getMask() & (int) Math.pow(2, adapterDayOfWeek(now.get(Calendar.DAY_OF_WEEK)))) > 0;
+            boolean matchedMask = (cron.getMask() & dayBit) > 0;
             boolean active = cron.getStatus() == STATUS.SCHED_OFF_ENABLED.getValue();
             if (!active || !matchedMask) {
                 continue;
             }
 
-            Calendar timeOff = getTime();
+            Calendar timeOff = (Calendar) now.clone();
             adjustCalendar(timeOff, cron.getHourOff(), cron.getMinOff());
-            Calendar timeOn = getTime();
+            Calendar timeOn = (Calendar) now.clone();
             adjustCalendar(timeOn, cron.getHourOn(), cron.getMinOn());
 
             if (cron.getHourOff() == -1) {
-                long diff = now.getTimeInMillis() - timeOn.getTimeInMillis();
-                if (diff > 0 && CHECK_DELAY * 1000 >= diff) {
+                long diff = nowMs - timeOn.getTimeInMillis();
+                if (diff >= 0 && checkDelaySeconds * 1000L >= diff) {
                     return ScheduleResult.ON;
                 }
             } else if (cron.getHourOn() == -1) {
-                long diff = now.getTimeInMillis() - timeOff.getTimeInMillis();
-                if (diff > 0 && CHECK_DELAY * 1000 >= diff) {
+                long diff = nowMs - timeOff.getTimeInMillis();
+                if (diff >= 0 && checkDelaySeconds * 1000L >= diff) {
                     return ScheduleResult.OFF;
                 }
             } else {
-                long diff = now.getTimeInMillis() - timeOn.getTimeInMillis();
-                if (diff > 0 && CHECK_DELAY * 1000 >= diff) {
+                long diff = nowMs - timeOn.getTimeInMillis();
+                if (diff >= 0 && checkDelaySeconds * 1000L >= diff) {
                     changed = true;
                 }
-                boolean scheduled = timeOff.getTimeInMillis() < now.getTimeInMillis() && now.getTimeInMillis() < timeOn.getTimeInMillis();
+                long offMs = timeOff.getTimeInMillis();
+                long onMs = timeOn.getTimeInMillis();
+                boolean scheduled;
+                if (offMs < onMs) {
+                    // Same-day window (e.g. 08:00 off -> 18:00 on)
+                    scheduled = offMs <= nowMs && nowMs < onMs;
+                } else {
+                    // Overnight window (e.g. 23:00 off -> 07:00 on)
+                    scheduled = nowMs >= offMs || nowMs < onMs;
+                }
                 state |= scheduled;
             }
         }
@@ -493,10 +536,11 @@ public class TetheringService extends IntentService {
         return state ? ScheduleResult.OFF : changed ? ScheduleResult.ON : ScheduleResult.NONE;
     }
 
-    private void adjustCalendar(Calendar calendar, int hour, int minute) {
+    private static void adjustCalendar(Calendar calendar, int hour, int minute) {
         calendar.set(Calendar.HOUR_OF_DAY, hour);
         calendar.set(Calendar.MINUTE, minute);
         calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
     }
 
     private Calendar getTime() {
@@ -583,33 +627,6 @@ public class TetheringService extends IntentService {
             return simSerialNumber != null && DBManager.getInstance(getApplicationContext()).isOnWhiteList(simSerialNumber);
         } else {
             return true;
-        }
-    }
-
-    private class TurnOn3GAsyncTask extends AsyncTask<Boolean, Void, Void> {
-        @Override
-        protected Void doInBackground(Boolean... params) {
-            internetOn = params[0];
-            serviceHelper.setMobileDataEnabled(params[0]);
-            return null;
-        }
-    }
-
-    private class TurnOnBTAsyncTask extends AsyncTask<Boolean, Void, Void> {
-        @Override
-        protected Void doInBackground(Boolean... params) {
-            internetOn = params[0];
-            serviceHelper.setBluetoothStatus(params[0]);
-            return null;
-        }
-    }
-
-    private class TurnOnTetheringAsyncTask extends AsyncTask<Boolean, Void, Void> {
-        @Override
-        protected Void doInBackground(Boolean... params) {
-            updateLastAccess();
-            serviceHelper.setWifiTethering(params[0], getDefaultWifiConfiguration(TetheringService.this, prefs));
-            return null;
         }
     }
 
@@ -713,10 +730,11 @@ public class TetheringService extends IntentService {
     private void showNotification(String body, int icon) {
         try {
             NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            Notification notification = buildNotification(body, icon);
-            notificationManager.cancelAll();
-            notificationManager.notify(NOTIFICATION_ID, notification);
-            MyLog.i(TAG, "Notification: " + body);
+            if (notificationManager != null) {
+                Notification notification = buildNotification(body, icon);
+                notificationManager.notify(NOTIFICATION_ID, notification);
+                MyLog.i(TAG, "Notification: " + body);
+            }
         } catch (Exception ex) {
             MyLog.e(TAG, ex);
         }
@@ -734,17 +752,30 @@ public class TetheringService extends IntentService {
             revertToInitialState();
             stopForeground(true);
             stopSelf();
-            dataUsageTimer.cancel();
-            bluetoothTimer.cancel();
-            dataUsageTask.cancel();
-            bluetoothTask.cancel();
-            final TelephonyManager telManager = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
-            telManager.listen(myPhoneStateListener, LISTEN_NONE);
-            try {
-                unregisterReceiver(receiver);
-            } catch (IllegalArgumentException iae) {
-                MyLog.e(TAG, iae, false);
+            if (dataUsageTimer != null) {
+                dataUsageTimer.cancel();
             }
+            if (bluetoothTimer != null) {
+                bluetoothTimer.cancel();
+            }
+            if (dataUsageTask != null) {
+                dataUsageTask.cancel();
+            }
+            if (bluetoothTask != null) {
+                bluetoothTask.cancel();
+            }
+            final TelephonyManager telManager = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+            if (telManager != null && myPhoneStateListener != null) {
+                telManager.listen(myPhoneStateListener, LISTEN_NONE);
+            }
+            for (BroadcastReceiver registered : dynamicReceivers) {
+                try {
+                    unregisterReceiver(registered);
+                } catch (IllegalArgumentException iae) {
+                    MyLog.e(TAG, iae, false);
+                }
+            }
+            dynamicReceivers.clear();
         } catch (Exception ex) {
             MyLog.e(TAG, ex);
         } finally {
@@ -753,15 +784,19 @@ public class TetheringService extends IntentService {
     }
 
     private void revertToInitialStateAsync() {
-        new TurnOnTetheringAsyncTask().doInBackground(false);
-        new TurnOn3GAsyncTask().doInBackground(initial3GStatus);
-        new TurnOnBTAsyncTask().doInBackground(initialBluetoothStatus);
+        updateLastAccess();
+        serviceHelper.setWifiTethering(false, getDefaultWifiConfiguration(TetheringService.this, prefs));
+        internetOn = initial3GStatus;
+        serviceHelper.setMobileDataEnabled(initial3GStatus);
+        serviceHelper.setBluetoothStatus(initialBluetoothStatus);
     }
 
     private void revertToInitialState() {
         if (prefs.getBoolean(RETURN_TO_PREV_STATE, false) && prefs.getBoolean(ACTIVATE_KEEP_SERVICE, true)) {
-            new TurnOn3GAsyncTask().doInBackground(initial3GStatus);
-            new TurnOnTetheringAsyncTask().doInBackground(initialTetheredStatus);
+            internetOn = initial3GStatus;
+            serviceHelper.setMobileDataEnabled(initial3GStatus);
+            updateLastAccess();
+            serviceHelper.setWifiTethering(initialTetheredStatus, getDefaultWifiConfiguration(TetheringService.this, prefs));
         }
         if (initialWifiStatus) {
             new Handler().postDelayed(new Runnable() {
@@ -771,12 +806,15 @@ public class TetheringService extends IntentService {
                 }
             }, 1000);
         }
-        new TurnOnBTAsyncTask().doInBackground(initialBluetoothStatus);
+        serviceHelper.setBluetoothStatus(initialBluetoothStatus);
     }
 
     private class TetheringServiceReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null) {
+                return;
+            }
             if (!ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
                 MyLog.i(TAG, intent.getAction());
             }
@@ -817,7 +855,7 @@ public class TetheringService extends IntentService {
                     break;
 
                 case WIDGET:
-                    changeMobileState = intent.getExtras().getBoolean("changeMobileState", false);
+                    changeMobileState = intent.getExtras() != null && intent.getExtras().getBoolean("changeMobileState", false);
                     blockForceInternet = true;
 
                     if (serviceHelper.isTetheringWiFi()) {
@@ -872,10 +910,15 @@ public class TetheringService extends IntentService {
                     break;
 
                 case BT_STOP:
-                    bluetoothTask.cancel();
-                    bluetoothTimer.cancel();
-                    if (!initialBluetoothStatus) {
-                        BluetoothAdapter.getDefaultAdapter().disable();
+                    if (bluetoothTask != null) {
+                        bluetoothTask.cancel();
+                    }
+                    if (bluetoothTimer != null) {
+                        bluetoothTimer.cancel();
+                    }
+                    BluetoothAdapter btAdapter = BluetoothAdapter.getDefaultAdapter();
+                    if (!initialBluetoothStatus && btAdapter != null) {
+                        btAdapter.disable();
                     }
                     connectedDeviceName = null;
                     revertToInitialStateAsync();
@@ -930,6 +973,11 @@ public class TetheringService extends IntentService {
                     onTetheringOn();
                     break;
 
+                case EVENT_TETHER_FAILED:
+                    tetheringProcessing = false;
+                    MyLog.w(TAG, "WiFi AP reported failure; cleared tetheringProcessing lock");
+                    break;
+
                 case EVENT_MOBILE_OFF:
                     onMobileOff();
                     break;
@@ -971,16 +1019,18 @@ public class TetheringService extends IntentService {
 
                 case ACTION_BATTERY_CHANGED:
                     if (prefs.getBoolean("usb.off.battery.lvl", false)) {
-                        int declaredLevel = Integer.parseInt(prefs.getString("usb.off.battery.lvl.value", "15"));
+                        int declaredLevel = Utils.strToInt(prefs.getString("usb.off.battery.lvl.value", "15"), 15);
                         int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
                         int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
-                        float currentLevel = 100 * level / (float) scale;
-                        boolean isConnected = serviceHelper.isPluggedToPower();
+                        if (level >= 0 && scale > 0) {
+                            float currentLevel = 100f * level / scale;
+                            boolean isConnected = serviceHelper.isPluggedToPower();
 
-                        if (!isConnected && declaredLevel > currentLevel) {
-                            sendBroadcast(new Intent(USB_OFF));
-                        } else if ((status == Status.USB_ON) && declaredLevel <= currentLevel) {
-                            onService();
+                            if (!isConnected && declaredLevel > currentLevel) {
+                                sendBroadcast(new Intent(USB_OFF));
+                            } else if ((status == Status.USB_ON) && declaredLevel <= currentLevel) {
+                                onService();
+                            }
                         }
                     }
                     break;
@@ -1051,7 +1101,7 @@ public class TetheringService extends IntentService {
             if (isActivatedTethering() && !tethering) {
                 execute(TETHER_ON);
             } else if (tethering && !isActivatedTethering()) {
-                execute(INTERNET_OFF);
+                execute(TETHER_OFF);
             }
         }
     }
@@ -1186,5 +1236,34 @@ public class TetheringService extends IntentService {
         MyLog.d(TAG, "New status = " + status.name());
         previousStatus = this.status;
         this.status = status;
+    }
+
+    // Package-private test hooks
+    void setServiceHelper(ServiceHelper serviceHelper) {
+        this.serviceHelper = serviceHelper;
+    }
+
+    BroadcastReceiver getServiceReceiver() {
+        return receiver;
+    }
+
+    void invokeOnService() {
+        onService();
+    }
+
+    void invokeCheckCellular() {
+        checkCellular();
+    }
+
+    void invokeExecute(ServiceAction action) {
+        execute(action);
+    }
+
+    boolean isTetheringProcessing() {
+        return tetheringProcessing;
+    }
+
+    boolean isForceOff() {
+        return forceOff;
     }
 }
