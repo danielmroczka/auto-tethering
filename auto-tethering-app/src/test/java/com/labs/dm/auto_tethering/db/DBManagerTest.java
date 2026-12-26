@@ -17,7 +17,7 @@ import static junit.framework.Assert.assertTrue;
  * Created by Daniel Mroczka on 2016-09-27.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(constants = BuildConfig.class)
+@Config(sdk = 28)
 public class DBManagerTest {
     private DBManager db;
 

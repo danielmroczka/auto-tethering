@@ -17,9 +17,9 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.preference.PreferenceManager;
-import android.support.annotation.NonNull;
-import android.support.v4.app.NotificationCompat;
-import android.support.v4.content.ContextCompat;
+import androidx.annotation.NonNull;
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import android.telephony.PhoneStateListener;
 import android.telephony.TelephonyManager;
 
@@ -573,7 +573,13 @@ public class TetheringService extends IntentService {
     private boolean isCorrectSimCard() {
         if (prefs.getBoolean(ACTIVATE_ON_SIMCARD, false)) {
             TelephonyManager tMgr = (TelephonyManager) getSystemService(TELEPHONY_SERVICE);
-            String simSerialNumber = tMgr.getSimSerialNumber();
+            String simSerialNumber;
+            try {
+                simSerialNumber = tMgr.getSimSerialNumber();
+            } catch (SecurityException ex) {
+                MyLog.w(TAG, "Cannot read SIM serial number on this Android version: " + ex.getMessage());
+                return false;
+            }
             return simSerialNumber != null && DBManager.getInstance(getApplicationContext()).isOnWhiteList(simSerialNumber);
         } else {
             return true;
@@ -634,10 +640,11 @@ public class TetheringService extends IntentService {
     private Notification buildNotification(String caption, int color) {
         lastNotificationTickerText = caption;
         Notification notify;
+        int piFlags = Utils.immutablePendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT);
         Intent intent = new Intent(getApplicationContext(), MainActivity.class);
-        PendingIntent pendingIntent = PendingIntent.getActivity(getApplicationContext(), 0, intent, PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent pendingIntent = PendingIntent.getActivity(getApplicationContext(), 0, intent, piFlags);
         Intent exitIntent = new Intent(EXIT);
-        PendingIntent exitPendingIntent = PendingIntent.getBroadcast(this, 0, exitIntent, PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent exitPendingIntent = PendingIntent.getBroadcast(this, 0, exitIntent, piFlags);
 
         boolean showNotification = prefs.getBoolean("show.notification", true);
 
@@ -665,13 +672,14 @@ public class TetheringService extends IntentService {
     }
 
     private void buildAdditionalAction(PendingIntent exitPendingIntent, NotificationCompat.Builder builder) {
+        int piFlags = Utils.immutablePendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT);
         if (status == Status.DEACTIVATED_ON_IDLE) {
             Intent onResumeIntent = new Intent(RESUME);
-            PendingIntent onResumePendingIntent = PendingIntent.getBroadcast(this, 0, onResumeIntent, PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent onResumePendingIntent = PendingIntent.getBroadcast(this, 0, onResumeIntent, piFlags);
             builder.addAction(R.drawable.ic_resume24, "Resume", onResumePendingIntent);
         } else if (status == Status.DATA_USAGE_LIMIT_EXCEED) {
             Intent onLimitIntent = new Intent(TetherIntents.UNLOCK);
-            PendingIntent onLimitPendingIntent = PendingIntent.getBroadcast(this, 0, onLimitIntent, PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent onLimitPendingIntent = PendingIntent.getBroadcast(this, 0, onLimitIntent, piFlags);
             builder.addAction(R.drawable.ic_unlocked, "Unlock", onLimitPendingIntent);
         }
 
@@ -681,7 +689,8 @@ public class TetheringService extends IntentService {
     @NonNull
     private NotificationCompat.Action buildAction() {
         Intent onIntent = new Intent(TETHERING);
-        PendingIntent onPendingIntent = PendingIntent.getBroadcast(this, 0, onIntent, PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent onPendingIntent = PendingIntent.getBroadcast(
+                this, 0, onIntent, Utils.immutablePendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT));
 
         int drawable = R.drawable.ic_wifi_on;
         String ticker = "Turn ON";

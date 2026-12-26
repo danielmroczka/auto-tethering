@@ -15,6 +15,7 @@ import android.widget.RemoteViews;
 
 import com.labs.dm.auto_tethering.MyLog;
 import com.labs.dm.auto_tethering.R;
+import com.labs.dm.auto_tethering.Utils;
 import com.labs.dm.auto_tethering.service.ServiceHelper;
 
 import static android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID;
@@ -43,7 +44,8 @@ public class TetheringStateReceiver extends BroadcastReceiver {
             Intent widgetIntent = new Intent(context, TetheringWidgetProvider.class);
             widgetIntent.putExtra(EXTRA_APPWIDGET_ID, widgetId);
             widgetIntent.setAction("widget.click");
-            PendingIntent pendingIntent = PendingIntent.getBroadcast(context, widgetId, widgetIntent, 0);
+            PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                    context, widgetId, widgetIntent, Utils.immutablePendingIntentFlags(0));
             remoteViews.setOnClickPendingIntent(R.id.widget_layout, pendingIntent);
             appWidgetManager.updateAppWidget(widgetId, remoteViews);
         }

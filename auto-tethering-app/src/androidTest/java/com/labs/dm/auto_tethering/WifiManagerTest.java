@@ -3,10 +3,10 @@ package com.labs.dm.auto_tethering;
 import android.Manifest;
 import android.net.wifi.WifiConfiguration;
 import android.os.SystemClock;
-import android.support.test.InstrumentationRegistry;
-import android.support.test.filters.MediumTest;
-import android.support.test.rule.GrantPermissionRule;
-import android.support.test.runner.AndroidJUnit4;
+import androidx.test.InstrumentationRegistry;
+import androidx.test.filters.MediumTest;
+import androidx.test.rule.GrantPermissionRule;
+import androidx.test.runner.AndroidJUnit4;
 
 import com.labs.dm.auto_tethering.service.ServiceHelper;
 

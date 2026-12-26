@@ -11,7 +11,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
-import org.robolectric.shadows.ShadowApplication;
+import org.robolectric.RuntimeEnvironment;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -20,7 +20,7 @@ import static org.junit.Assert.assertTrue;
  * Created by Daniel Mroczka on 10/12/2016.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(constants = BuildConfig.class)
+@Config(sdk = 28)
 public class DataUsageTimerTaskTest {
 
     private Context context;
@@ -29,7 +29,7 @@ public class DataUsageTimerTaskTest {
 
     @Before
     public void setUps() {
-        context = ShadowApplication.getInstance().getApplicationContext();
+        context = RuntimeEnvironment.getApplication();
         prefs = PreferenceManager.getDefaultSharedPreferences(context);
         task = new DataUsageTimerTask(context);
     }

@@ -123,9 +123,21 @@ public class Utils {
         return map.get(day);
     }
 
+    /**
+     * Combines the provided base {@link PendingIntent} flags with {@link PendingIntent#FLAG_IMMUTABLE}
+     * on Android 6.0 (API 23) and above.
+     */
+    public static int immutablePendingIntentFlags(int baseFlags) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            return baseFlags | PendingIntent.FLAG_IMMUTABLE;
+        }
+        return baseFlags;
+    }
+
     public static void broadcast(Context context, Intent intent) {
         if (intent != null && context != null) {
-            PendingIntent onPendingIntent = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent onPendingIntent = PendingIntent.getBroadcast(
+                    context, 0, intent, immutablePendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT));
             try {
                 onPendingIntent.send();
             } catch (PendingIntent.CanceledException e) {
@@ -219,9 +231,11 @@ public class Utils {
             @Override
             public void run() {
                 Toast toast = Toast.makeText(context, text, Toast.LENGTH_SHORT);
-                TextView v = toast.getView().findViewById(android.R.id.message);
-                if (v != null) {
-                    v.setPadding(2, 2, 2, 2);
+                if (toast.getView() != null) {
+                    TextView v = toast.getView().findViewById(android.R.id.message);
+                    if (v != null) {
+                        v.setPadding(2, 2, 2, 2);
+                    }
                 }
                 toast.show();
             }
