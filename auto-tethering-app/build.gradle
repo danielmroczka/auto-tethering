@@ -48,7 +48,7 @@ android {
         targetSdk 29
         multiDexEnabled true
         versionCode VERSION_CODE
-        versionName "0.1." + VERSION_CODE
+        versionName "0.0." + VERSION_CODE
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField "java.util.Date", "buildTime", "new java.util.Date(" + getDateAsMillis() + "L)"
         buildConfigField "String", "GOOGLE_API_KEY", getMyApiKey("GOOGLE_API_KEY")
