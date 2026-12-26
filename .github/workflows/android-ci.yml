@@ -2,12 +2,10 @@ name: Android CI
 
 on:
   push:
-    branches: [ master, 'ver_*' ]
   pull_request:
-    branches: [ master ]
 
 jobs:
-  build:
+  build-and-test:
     runs-on: ubuntu-latest
 
     steps:
@@ -26,8 +24,8 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK and run Unit Tests
-        run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
+      - name: Build Debug APK, compile Android tests, and run Unit Tests
+        run: ./gradlew assembleDebug compileDebugAndroidTestJavaWithJavac testDebugUnitTest --no-daemon
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
