@@ -2,7 +2,7 @@ apply plugin: 'com.android.application'
 apply plugin: 'com.google.gms.google-services'
 apply plugin: 'com.google.firebase.crashlytics'
 
-def VERSION_CODE = 82
+def VERSION_CODE = 83
 def BUILD_TOOL_VERSION = '33.0.0'
 
 android {

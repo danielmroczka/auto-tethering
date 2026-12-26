@@ -1,4 +1,4 @@
-# Auto WiFi Tethering [![Travis Build Status](https://travis-ci.org/danielmroczka/auto-tethering.png?branch=master)](https://travis-ci.org/danielmroczka/auto-tethering) [![Codacy Badge](https://api.codacy.com/project/badge/Grade/40f928c9b3444e5c9b5035a3e8a6f56e)](https://www.codacy.com/app/daniel-mroczka/auto-tethering?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=danielmroczka/auto-tethering&amp;utm_campaign=Badge_Grade)
+# Auto WiFi Tethering [![Android CI](https://github.com/danielmroczka/auto-tethering/actions/workflows/android-ci.yml/badge.svg)](https://github.com/danielmroczka/auto-tethering/actions/workflows/android-ci.yml) [![Codacy Badge](https://api.codacy.com/project/badge/Grade/40f928c9b3444e5c9b5035a3e8a6f56e)](https://www.codacy.com/app/daniel-mroczka/auto-tethering?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=danielmroczka/auto-tethering&amp;utm_campaign=Badge_Grade)
 ![App Logo](https://lh3.googleusercontent.com/GwGTGX5OuwMvOlg10Vemwk6x_Pd8EKsbpy-x9pV-t-EI29FCdFXzUH5PV64b2HRVtNCh=h80) 
 
 The intention to create this project is a need to use android phone as a 3G Router. 
@@ -35,13 +35,17 @@ RELEASE_STORE_PASSWORD=*****
 RELEASE_KEY_ALIAS=*****
 RELEASE_KEY_PASSWORD=*****
 ```
-Build app: gradle build
+Build app (Linux/macOS): `./gradlew assembleDebug testDebugUnitTest --no-daemon`
+
+Build app (Windows): `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon`
+
+See [SPEC.md](SPEC.md), [TESTING.md](TESTING.md), and [AGENTS.md](AGENTS.md) for functional specification, testing strategy, and repository guidelines.
 
 Example of [gradle.properties](https://gist.github.com/danielmroczka/b93eb61e4583c21da2a3) and [local.properties](https://gist.github.com/danielmroczka/246afe588f1841f6ffef) templates.
 
-More about signing apk files you may find [here](http://developer.android.com/tools/publishing/app-signing.html)
+More about signing apk files you may find [here](https://developer.android.com/studio/publish/app-signing).
 
-Application is using [OpenCellID API](http://opencellid.org/) and therefore it requires to create account and provide API_KEY.
+Application is using [OpenCellID API](https://opencellid.org/) and therefore it requires to create account and provide API_KEY.
 Once you get a key you need to create a file in the root folder of the project [api.key](https://gist.github.com/danielmroczka/e9eaf9baf821eb5ad180913485018c6d) and add line OPEN_CELL_ID_API_KEY=<your key>
 Otherwise the application cannot retrieve cellular tower location.
 
