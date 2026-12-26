@@ -23,9 +23,9 @@ import android.preference.PreferenceActivity;
 import android.preference.PreferenceCategory;
 import android.preference.PreferenceManager;
 import android.preference.PreferenceScreen;
-import android.support.annotation.NonNull;
-import android.support.v4.app.ActivityCompat;
-import android.support.v4.content.ContextCompat;
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import android.text.Html;
 import android.text.format.DateFormat;
 import android.view.Menu;
@@ -440,58 +440,59 @@ public class MainActivity extends PreferenceActivity implements SharedPreference
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        switch (item.getItemId()) {
-            case R.id.action_log:
-                startActivity(new Intent(this, LogActivity.class));
-                return false;
-            case R.id.action_info:
-                startActivity(new Intent(this, AboutActivity.class));
-                return false;
-            case R.id.action_reset:
-                new AlertDialog.Builder(MainActivity.this)
+        int id = item.getItemId();
+        if (id == R.id.action_log) {
+            startActivity(new Intent(this, LogActivity.class));
+            return false;
+        } else if (id == R.id.action_info) {
+            startActivity(new Intent(this, AboutActivity.class));
+            return false;
+        } else if (id == R.id.action_reset) {
+            new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(R.string.warning)
+                    .setMessage(getString(R.string.reset_prompt))
+                    .setIcon(android.R.drawable.ic_dialog_alert)
+                    .setPositiveButton(R.string.yes, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            prefs.edit().clear().apply();
+                            prefs.edit().putString(LATEST_VERSION, String.valueOf(BuildConfig.VERSION_CODE)).apply();
+                            db.removeAllData();
+                            prepareSimCardWhiteList();
+                            prepareScheduleList();
+                            restartApp();
+                        }
+                    })
+                    .setNegativeButton(R.string.no, null).show();
+            return true;
+        } else if (id == R.id.action_exit) {
+            if (prefs.getBoolean(ACTIVATE_KEEP_SERVICE, true)) {
+                new AlertDialog.Builder(this)
                         .setTitle(R.string.warning)
-                        .setMessage(getString(R.string.reset_prompt))
+                        .setMessage(R.string.prompt_onexit)
                         .setIcon(android.R.drawable.ic_dialog_alert)
                         .setPositiveButton(R.string.yes, new DialogInterface.OnClickListener() {
+
                             @Override
                             public void onClick(DialogInterface dialog, int which) {
-                                prefs.edit().clear().apply();
-                                prefs.edit().putString(LATEST_VERSION, String.valueOf(BuildConfig.VERSION_CODE)).apply();
-                                db.removeAllData();
-                                prepareSimCardWhiteList();
-                                prepareScheduleList();
-                                restartApp();
+                                exitApp();
                             }
                         })
                         .setNegativeButton(R.string.no, null).show();
-                return true;
-            case R.id.action_exit:
-                if (prefs.getBoolean(ACTIVATE_KEEP_SERVICE, true)) {
-                    new AlertDialog.Builder(this)
-                            .setTitle(R.string.warning)
-                            .setMessage(R.string.prompt_onexit)
-                            .setIcon(android.R.drawable.ic_dialog_alert)
-                            .setPositiveButton(R.string.yes, new DialogInterface.OnClickListener() {
-
-                                @Override
-                                public void onClick(DialogInterface dialog, int which) {
-                                    exitApp();
-                                }
-                            })
-                            .setNegativeButton(R.string.no, null).show();
-                } else {
-                    exitApp();
-                }
-                return true;
-            default:
-                return super.onOptionsItemSelected(item);
+            } else {
+                exitApp();
+            }
+            return true;
+        } else {
+            return super.onOptionsItemSelected(item);
         }
     }
 
     private void restartApp() {
         try {
             Intent mStartActivity = new Intent(getApplicationContext(), MainActivity.class);
-            PendingIntent mPendingIntent = PendingIntent.getActivity(getApplicationContext(), 123456, mStartActivity, PendingIntent.FLAG_CANCEL_CURRENT);
+            PendingIntent mPendingIntent = PendingIntent.getActivity(
+                    getApplicationContext(), 123456, mStartActivity, Utils.immutablePendingIntentFlags(PendingIntent.FLAG_CANCEL_CURRENT));
             AlarmManager mgr = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
             mgr.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 100, mPendingIntent);
         } finally {

@@ -5,73 +5,69 @@ import com.labs.dm.auto_tethering.MyLog;
 import com.labs.dm.auto_tethering.Utils;
 import com.labs.dm.auto_tethering.db.Cellular;
 
-import org.apache.http.HttpEntity;
-import org.apache.http.HttpResponse;
-import org.apache.http.client.HttpClient;
-import org.apache.http.client.methods.HttpPost;
-import org.apache.http.entity.StringEntity;
-import org.apache.http.impl.client.DefaultHttpClient;
-import org.apache.http.params.BasicHttpParams;
-import org.apache.http.params.HttpConnectionParams;
-import org.apache.http.params.HttpParams;
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 /**
- * Created by Daniel Mroczka on 03/10/2016.
+ * Resolves cellular tower coordinates using the OpenCellID API.
  */
 public class GoogleGeoLocationProvider {
 
-    private final String url = "https://www.googleapis.com/geolocation/v1/geolocate?key=" + BuildConfig.GOOGLE_API_KEY;
+    private static final String TAG = "OpenCellIdProvider";
+    private static final int TIMEOUT_MS = 5000;
 
     public void loadLocationFromService(Cellular item) {
-        JSONObject json;
-        int TIMEOUT = 5000;
+        if (item == null) {
+            return;
+        }
+        String apiKey = BuildConfig.OPEN_CELL_ID_API_KEY;
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            MyLog.w(TAG, "OPEN_CELL_ID_API_KEY is missing in api.key");
+            return;
+        }
 
+        String requestUrl = String.format(
+                "https://opencellid.org/cell/get?key=%s&mcc=%d&mnc=%d&lac=%d&cellid=%d&format=json",
+                apiKey.trim(), item.getMcc(), item.getMnc(), item.getLac(), item.getCid()
+        );
+
+        HttpURLConnection connection = null;
         try {
-            JSONObject root = buildJSON(item);
+            connection = (HttpURLConnection) new URL(requestUrl).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(TIMEOUT_MS);
+            connection.setReadTimeout(TIMEOUT_MS);
 
-            HttpParams httpParams = new BasicHttpParams();
-            HttpConnectionParams.setConnectionTimeout(httpParams, TIMEOUT);
-            HttpConnectionParams.setSoTimeout(httpParams, TIMEOUT);
-            HttpClient client = new DefaultHttpClient(httpParams);
+            InputStream inputStream = connection.getResponseCode() >= 400
+                    ? connection.getErrorStream()
+                    : connection.getInputStream();
 
-            StringEntity params = new StringEntity(root.toString());
-            HttpPost request = new HttpPost(url);
-            request.setEntity(params);
-            request.addHeader("content-type", "application/json");
-            HttpResponse response = client.execute(request);
-            HttpEntity entity = response.getEntity();
-            if (entity != null) {
-                InputStream inputStream = entity.getContent();
+            if (inputStream != null) {
                 String result = Utils.convertStreamToString(inputStream);
-                MyLog.d("Load JSON", result);
-                json = new JSONObject(result);
-                item.setLon(json.getJSONObject("location").getDouble("lng"));
-                item.setLat(json.getJSONObject("location").getDouble("lat"));
                 inputStream.close();
+                MyLog.d(TAG, result);
+
+                JSONObject json = new JSONObject(result);
+                if (json.has("lat") && json.has("lon")) {
+                    item.setLat(json.getDouble("lat"));
+                    item.setLon(json.getDouble("lon"));
+                } else if (json.has("error")) {
+                    MyLog.w(TAG, "OpenCellID error: " + json.optString("error"));
+                }
             }
         } catch (IOException e) {
-            MyLog.e("HttpRequest", e);
+            MyLog.e(TAG, e);
         } catch (JSONException e) {
-            MyLog.e("JSONException", e);
+            MyLog.e(TAG, e);
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
         }
-    }
-
-    private JSONObject buildJSON(Cellular item) throws JSONException {
-        JSONObject cell = new JSONObject();
-        JSONArray root2 = new JSONArray();
-        cell.put("cellId", item.getCid());
-        cell.put("locationAreaCode", item.getLac());
-        cell.put("mobileCountryCode", item.getMcc());
-        cell.put("mobileNetworkCode", item.getMnc());
-        root2.put(cell);
-        JSONObject root = new JSONObject();
-        root.put("cellTowers", root2);
-        return root;
     }
 }
