@@ -1,174 +1,124 @@
-# SPEC.md — Analiza projektu `auto-tethering` i wsparcia dla Android 13+ (API 33+)
+# Auto WiFi Tethering — Functional Specification
 
-## 1. Streszczenie wykonawcze (Werdykt)
+## 1. Overview
 
-> **Czy samo podniesienie SDK (z API 27 do API 33) pozwala używać tego programu na Android 13?**
->
-> **NIE.** Aplikacja skompiluje się i uruchomi na Android 13 (API 33), przejdzie testy jednostkowe i wyświetli interfejs, **ale jej główna funkcja — automatyczne włączanie i wyłączanie systemowego hotspotu WiFi — przestaje działać dla zwykłej aplikacji bez uprawnień systemowych/root/Shizuku.**
+**Auto WiFi Tethering** (`com.labs.dm.auto_tethering`) is an Android application designed to turn an Android device into an automated WiFi hotspot / router without requiring root privileges.
 
-- **Najwyższa wersja Androida, na której obecna implementacja może działać w pełni poprawnie (bez root/Shizuku/uprawnień systemowych):**
-  - **Android 10 (API 29)** — ostatnia wersja, w której u części producentów i przy `WRITE_SETTINGS` działała jeszcze refleksja na `ConnectivityManager.startTethering()` / `stopTethering()` oraz stare API WiFi AP (z zastrzeżeniem, że `wifiManager.setWifiEnabled()` było już blokowane dla `targetSdk >= 29`).
-  - **Android 8.1 (API 27)** — **najwyższa w pełni przewidywalna i bezproblemowa wersja** zgodna z oryginalnym `maxSdkVersion 27`, zanim Google wprowadziło ograniczenia Non-SDK Interfaces (Android 9), blokadę `setWifiEnabled()` (Android 10) i przeniosło tethering do modułu Mainline (Android 11).
-- **Android 11 (API 30) to twardy próg przełamania.** Od tej wersji zarządzanie hotspotem systemowym przeniesiono do `android.net.TetheringManager`, który wymaga uprawnienia **`android.permission.TETHER_PRIVILEGED`** (`signature|privileged` — niedostępnego dla zwykłych aplikacji z Google Play ani sideloadowanych APK).
-
----
-
-## 2. Macierz kompatybilności (API 19 → API 35)
-
-| Wersja Androida | API | Włączanie/wyłączanie WiFi Tethering | Kontrola WiFi (`setWifiEnabled`) | Dane mobilne (`setMobileDataEnabled`) | Bluetooth (`enable`/`disable`) | Wykrywanie `BOOT_COMPLETED` / `CONNECTIVITY_CHANGE` | Status aplikacji (bez root/Shizuku) |
-|---|---|---|---|---|---|---|---|
-| 4.4 – 7.1 | 19–25 | ✅ Refleksja `WifiManager.setWifiApEnabled` | ✅ Działa | ❌ Blokada od API 21 | ✅ Działa | ✅ Działa | **Pełne wsparcie** (poza danymi mobilnymi od API 21) |
-| **8.0 – 8.1** | **26–27** | ✅ `OreoWiFiManager` + `DexMaker` + `WRITE_SETTINGS` | ✅ Działa | ❌ Nie działa | ✅ Działa | ⚠️ `CONNECTIVITY_CHANGE` w manifeście nie działa | **Pełne wsparcie dla WiFi tetheringu** |
-| 9 (Pie) | 28 | ⚠️ Ostrzeżenia Hidden API (greylist), zwykle działa z `WRITE_SETTINGS` | ✅ Działa | ❌ Nie działa | ✅ Działa | ⚠️ j.w. | **Działa z ograniczeniami** |
-| **10 (Q)** | **29** | ⚠️ Częściowo działa z `WRITE_SETTINGS` (zależnie od producenta) | ❌ Zablokowane dla `targetSdk >= 29` | ❌ Nie działa | ✅ Działa | ⚠️ j.w. + `ACCESS_BACKGROUND_LOCATION` | **Ostatnia wersja z szansą na działanie obecnego kodu** |
-| **11 (R)** | **30** | ❌ **Zablokowane** (`TETHER_PRIVILEGED`) | ❌ Zablokowane | ❌ Nie działa | ✅ Działa | ⚠️ j.w. + Hidden API blokuje `isWifiApEnabled` | **Rdzeń aplikacji nie działa bez root/Shizuku** |
-| 12 (S) | 31–32 | ❌ Zablokowane (`TETHER_PRIVILEGED`) | ❌ Zablokowane | ❌ Nie działa | ⚠️ Wymaga `BLUETOOTH_CONNECT` | ❌ Ograniczenia FGS z tła i `SCHEDULE_EXACT_ALARM` | **Nie działa bez root/Shizuku** |
-| **13 (Tiramisu)** | **33** | ❌ Zablokowane (`TETHER_PRIVILEGED`) | ❌ Zablokowane | ❌ Nie działa | ❌ `enable()`/`disable()` zawsze zwracają `false` | ❌ Wymaga `POST_NOTIFICATIONS` | **Nie działa bez root/Shizuku** |
-| 14 (UPS) | 34 | ❌ Zablokowane (`TETHER_PRIVILEGED`) | ❌ Zablokowane | ❌ Nie działa | ❌ Zablokowane | ❌ Wymaga `foregroundServiceType`, read-only DCL dla `DexMaker` | **Nie działa (dodatkowo crash `DexMaker`)** |
-| 15–16 | 35–36 | ❌ Zablokowane (`TETHER_PRIVILEGED`) | ❌ Zablokowane | ❌ Nie działa | ❌ Zablokowane | ❌ Jeszcze ostrzejsze limity FGS | **Nie działa bez root/Shizuku** |
+- **Minimum SDK:** Android 8.0 (API 26)
+- **Target / Compile SDK:** Android 13 (API 33)
+- **Privileged Mode (API 30+):** Rootless integration via **Shizuku** (`moe.shizuku.privileged.api`)
+- **Crash Reporting:** Firebase Crashlytics
+- **TODO:** _Add product vision, target audience, and release goals._
 
 ---
 
-## 3. Głęboka analiza techniczna obecnego kodu
+## 2. Core Functionalities
 
-### 3.1. Mechanizm zarządzania WiFi Tetheringiem (krytyczny bloker)
-- Pliki:
-  - `ServiceHelper.java` (linie 56–70, 97–101, 141–177, 207–217)
-  - `OreoWiFiManager.java` (linie 16–80)
-  - `CallbackMaker.java` (linie 22–139)
+### 2.1. WiFi Tethering Control
+- Enable and disable the portable WiFi hotspot automatically or manually.
+- Monitor current hotspot state and reflect it in the foreground notification and home screen widget.
+- Backend selection strategy (`TetheringBackendFactory`):
+  - **API 26–29:** `LegacyTetheringBackend` (`OreoWiFiManager` reflection).
+  - **API 30+ (Shizuku active & permitted):** `ShizukuTetheringBackend` (ADB shell UID 2000 commands, no root required).
+  - **API 30+ (Shizuku unavailable):** `FallbackTetheringBackend` (opens system `TETHER_SETTINGS`).
+- **TODO:** _Describe custom SSID/password profile management (`WiFiTethering` table)._
 
-Jak to działa obecnie:
-1. **API < 26:** refleksja na `WifiManager.setWifiApEnabled(WifiConfiguration, boolean)` (`ServiceHelper.java:148`).
-2. **API >= 26:** `OreoWiFiManager` wywołuje przez refleksję ukryte metody:
-   - `ConnectivityManager.startTethering(int, boolean, OnStartTetheringCallback, Handler)` (`OreoWiFiManager.java:53`)
-   - `ConnectivityManager.stopTethering(int)` (`OreoWiFiManager.java:70`)
-   - Do utworzenia instancji abstrakcyjnej klasy `android.net.ConnectivityManager$OnStartTetheringCallback` używana jest biblioteka **DexMaker** (`CallbackMaker.java:43–77`), która generuje plik `.dex` w `mContext.getCodeCacheDir()` i ładuje go dynamicznie.
-3. **Odczyt stanu i konfiguracji:**
-   - `isTetheringWiFi()` używa refleksji na `WifiManager.isWifiApEnabled()` (`ServiceHelper.java:58`).
-   - `getWifiApConfiguration()` używa refleksji na `WifiManager.getWifiApConfiguration()` (`ServiceHelper.java:209`).
+### 2.2. Startup & Permissions Flow (`StartActivity`)
+- Verifies `WRITE_SETTINGS` permission (opens `Settings.ACTION_MANAGE_WRITE_SETTINGS`).
+- Requests runtime permissions:
+  - `ACCESS_COARSE_LOCATION`
+  - `ACCESS_FINE_LOCATION`
+  - `READ_PHONE_STATE`
+  - `BLUETOOTH_CONNECT` (Android 12+ / API 31+)
+  - `POST_NOTIFICATIONS` (Android 13+ / API 33+)
+- On Android 11+ (API 30+), checks Shizuku status:
+  - Prompts to install Shizuku from Google Play if missing.
+  - Requests Shizuku permission automatically if running but unauthorized.
+- Proceeds to `MainActivity` once checks complete.
 
-**Problemy na Android 11–14+:**
-1. **`TETHER_PRIVILEGED`:** W Androidzie 11+ `startTethering`/`stopTethering` w `TetheringManager` wymagają uprawnienia systemowego. Zwykłe `WRITE_SETTINGS` nie wystarcza.
-2. **Bug w `CallbackMaker.java`:** Metody `generateCallbackMethod` dla `onTetheringStarted` / `onTetheringStopped` są zakomentowane (linie 60–63 `// TODO: Not working`), więc callbacki nie wywołują się w praktyce — aplikacja nie dostaje realnej informacji zwrotnej o sukcesie lub błędzie uruchomienia hotspotu.
-3. **Blokada DCL w Android 14 (API 34):** `DexMaker` zapisuje plik `.dex` w `codeCacheDir` jako zapisywalny. Android 14+ rzuca `SecurityException: Writable dex file is not allowed` przy dynamicznym ładowaniu plików z uprawnieniem zapisu.
-4. **Ukryte API (`Non-SDK interfaces`):** `isWifiApEnabled()` i `getWifiApConfiguration()` są na liście ograniczeń — od Androida 11+ dla `targetSdk >= 30` wywołania refleksji mogą rzucać `NoSuchMethodException` lub zwracać błąd.
-5. **Usunięcie `WifiConfiguration` dla SoftAP:** W Androidzie 11+ zastąpiono je `SoftApConfiguration` (`@SystemApi`).
+### 2.3. Background Service (`TetheringService`)
+- Runs as a persistent foreground service with notification channels (`Normal Notification`, `Not intrusive Notification`).
+- Displays live status and quick-action buttons in the notification:
+  - `Turn ON` / `Turn OFF` / `Service ON`
+  - `Resume` (when deactivated on idle)
+  - `Unlock` (when data usage limit is exceeded)
+  - `Exit`
+- Optionally keeps the service running in the background after starting tethering.
+- Optionally restores previous network state when stopping the service.
+- **TODO:** _Document exact state machine transitions (`Status` enum in `TetheringService`)._
 
-### 3.2. Wyłączanie/włączanie zwykłego WiFi
-- Plik: `ServiceHelper.java` (linie 143, 338)
-- `wifiManager.setWifiEnabled(false/true)` — **zablokowane od Android 10 (API 29)** dla aplikacji z `targetSdk >= 29` (zwraca `false`). Alternatywą w UI jest `Settings.Panel.ACTION_WIFI`.
+### 2.4. Automated Triggers
+- **Device Boot (`BootCompletedReceiver`):** starts `TetheringService` immediately or after a configured delay (`AlarmManager`).
+- **Power / USB Charger (`ChargeBroadcastReceiver`):** activates/deactivates tethering and internet when USB or AC charger is connected or disconnected.
+- **Bluetooth (`BluetoothBroadcastReceiver`):** activates/deactivates tethering when paired Bluetooth devices connect or disconnect.
+- **Cellular Tower Coverage (`RegisterCellularListenerHelper` / `GoogleGeoLocationProvider`):** activates/deactivates tethering based on configured cell IDs (`LAC`/`CID`/`MCC`/`MNC`).
+- **Time Scheduler (`ScheduleActivity` / `Cron`):** turns tethering and internet off/on on scheduled days and time windows.
+- **WiFi Block List (`RegisterWiFiBlockListenerHelper`):** _(TODO: fill in details based on usage requirements)._
 
-### 3.3. Zarządzanie danymi mobilnymi
-- Plik: `ServiceHelper.java` (linie 186–205)
-- Kod już ma zabezpieczenie `if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) return;`.
-- Od Android 5.0 (API 21) włączanie/wyłączanie danych mobilnych wymaga uprawnienia `MODIFY_PHONE_STATE` (system/root).
+### 2.5. Safety, Limits & Restrictions
+- **SIM Card Whitelist (`SimCardListActivity`):** allows tethering only when an approved SIM card is inserted.
+  - _Note:_ On Android 10+ (API 29+), `getSimSerialNumber()` throws `SecurityException` for non-privileged apps and is safely caught.
+- **Roaming Protection:** disables service during national or international roaming based on user settings.
+- **Idle Timeout (`RegisterIdleListenerHelper`):** turns off WiFi tethering and/or internet connection after a configured period of client inactivity.
+- **Data Usage Limit (`DataUsageTimerTask`):** monitors mobile Rx/Tx bytes via `TrafficStats` and suspends tethering once the configured limit is reached.
+- **Battery Temperature Limit (`RegisterBatteryTemperatureListenerHelper`):** turns off tethering if battery temperature exceeds threshold and restores it once cooled down.
 
-### 3.4. Bluetooth
-- Pliki: `ServiceHelper.java` (linie 298–334), `TetheringService.java` (linia 881)
-- `BluetoothAdapter.enable()` i `BluetoothAdapter.disable()` są **wyłączone od Android 13 (API 33)** dla `targetSdk >= 33` (zawsze zwracają `false`).
-- `getBondedDevices()` na Android 12+ wymaga runtime permission `BLUETOOTH_CONNECT`.
-- Metoda `setBlockingBluetoothStatus()` (linie 309–316) kręci się w pętli z `currentThreadTimeMillis()` i na API 33+ nigdy nie osiągnie żądanego stanu, jeśli BT jest wyłączony.
+### 2.6. Home Screen Widget (`TetheringWidgetProvider`, `WidgetService`, `ConfigurationActivity`)
+- Displays ON/OFF tethering state.
+- Single tap toggles tethering (and optionally starts the service / mobile data).
+- Double tap opens `ConfigurationActivity` in edit mode.
+- Cleans up widget preferences on deletion.
 
-### 3.5. Broadcasty w tle i AlarmManager
-- `AndroidManifest.xml`: `NetworkConnectionReceiver` nasłuchuje `android.net.conn.CONNECTIVITY_CHANGE` — **ignorowane dla statycznych odbiorców od Android 8.0 (API 26)**. Należy używać `ConnectivityManager.NetworkCallback`.
-- `BootCompletedReceiver.java` (linia 47): wywołuje `alarmManager.setExactAndAllowWhileIdle(...)` — dla `targetSdk >= 31/33` wymaga uprawnienia `SCHEDULE_EXACT_ALARM` lub `USE_EXACT_ALARM` (inaczej rzuca `SecurityException` na Android 12+/13+).
-- `ChargeBroadcastReceiver.java` (linia 44) i `BootCompletedReceiver.java` (linia 35): wywołują `startForegroundService()` — na Android 12+ startowanie FGS z tła podlega ograniczeniom (`ForegroundServiceStartNotAllowedException`), choć `BOOT_COMPLETED` jest wyjątkiem.
-- Na Android 14+ `TetheringService` musi deklarować `android:foregroundServiceType` (np. `connectedDevice` lub `specialUse`).
-
-### 3.6. Geolokalizacja i przestarzałe HTTP
-- Plik: `GoogleGeoLocationProvider.java`
-- Używa wycofanej biblioteki `org.apache.http.*` (`useLibrary 'org.apache.http.legacy'`). Należy zastąpić ją `HttpURLConnection` lub `OkHttp`.
-- Odczyt komórek sieci komórkowej w tle na Android 10+ wymaga `ACCESS_BACKGROUND_LOCATION`.
-
-### 3.7. `ActivityManager.getRunningServices`
-- Plik: `ServiceHelper.java` (linia 286)
-- Metoda `getRunningServices()` jest deprecated od API 26 (zwraca tylko własne serwisy aplikacji; lepiej użyć statycznego flagowania stanu lub `ServiceConnection` / `StateFlow` / `LiveData`).
-
-### 3.8. Pozostałe kwestie
-- Brak pliku `api.key` (używany do `GOOGLE_API_KEY` w `BuildConfig`).
-- `google-services.json` powinien być zweryfikowany w konsoli Firebase pod kątem **Firebase Crashlytics** (zastępującego wyłączony Fabric).
-- Testy instrumentalne (`androidTest`) korzystają z przestarzałego `androidx.test.InstrumentationRegistry` (warto zmigrować do `ApplicationProvider` / `InstrumentationRegistry` z `androidx.test.platform.app`).
-
----
-
-## 4. Możliwe drogi rozwoju na Android 13+ (Opcje architektoniczne)
-
-Aby aplikacja realnie zarządzała WiFi tetheringiem na Android 13, 14 i nowszych, musisz wybrać jedną z poniższych strategii:
-
-### Opcja A — **Shizuku** (Rekomendowana dla użytkowników bez roota)
-- Aplikacja integruje się z [Shizuku](https://shizuku.rikka.app/), które udostępnia uprawnienia powłoki ADB (`shell`, UID 2000) z uprawnieniem `TETHER_PRIVILEGED` (na większości urządzeń Android 11–15).
-- **Zalety:**
-  - Nie wymaga roota.
-  - Pozwala uruchomić prawdziwy systemowy hotspot WiFi oraz odczytywać jego stan na Android 13–15.
-  - Może też włączać/wyłączać WiFi, Bluetooth i dane mobilne (przez `svc wifi`, `svc data`, `cmd connectivity` / `TetheringManager`).
-- **Wady:**
-  - Wymaga od użytkownika jednorazowej aktywacji Shizuku (np. przez Wireless Debugging po restarcie telefonu).
-  - Nie nadaje się jako „100% plug-and-play” dla nietechnicznych użytkowników z Google Play.
-
-### Opcja B — **Root (libsu / `su` shell)** (Największa niezawodność)
-- Wykorzystanie uprawnień roota do wywołania `TetheringManager` (lub `svc wifi` / `svc data` / `cmd wifi start-softap`).
-- **Zalety:**
-  - Pełna kontrola: WiFi hotspot, WiFi, dane mobilne, Bluetooth, start po boocie bez ręcznej aktywacji.
-- **Wady:**
-  - Wymaga zrootowanego urządzenia (wąska grupa odbiorców).
-
-### Opcja C — **`WifiManager.startLocalOnlyHotspot()`** (Oficjalne API Google, bez roota)
-- Dostępne od Android 8.0 (API 26) bez uprawnień systemowych.
-- **Wady (dyskwalfikujące dla głównego celu aplikacji):**
-  - Tworzy hotspot **bez dostępu do internetu** (brak współdzielenia danych mobilnych).
-  - System wymusza losowy SSID i hasło.
-  - Działa tylko wtedy, gdy aplikacja jest na pierwszym planie / utrzymuje rezerwację.
-
-### Opcja D — **Asystent / Automatyzacja półautomatyczna (Google Play compliant)**
-- Zamiast uruchamiać hotspot wprost, aplikacja:
-  - Wykrywa wyzwalacze (ładowarka, Bluetooth, harmonogram).
-  - Wysyła powiadomienie lub otwiera ekran ustawień (`android.settings.TETHER_SETTINGS`).
-- **Zalety:** 100% zgodności z polityką Google Play na Android 13–16.
-- **Wady:** Użytkownik musi ręcznie kliknąć przełącznik.
-
-### Opcja E — **Dedykowana wersja „Legacy” dla starszych urządzeń (Android 8.1 / 10)**
-- Jeśli celem jest wyłącznie stary telefon pełniący rolę routera samochodowego/domowego (Android 8.1 lub 10), obecna architektura może być utrzymywana dla API ≤ 29 bez konieczności Shizuku/roota.
+### 2.7. Utilities & Administration
+- **In-App Logs (`LogActivity` / `MyLog`):** displays buffered debug/info/warn/error entries.
+- **About Screen (`AboutActivity`):** displays app version, author, and links.
+- **Reset Settings (`MainActivity`):** clears `SharedPreferences` and SQLite tables, then restarts the app.
 
 ---
 
-## 5. Rekomendowany plan działań
+## 3. Data Model (`DBManager`)
 
-1. **Rozdzielenie warstwy sterowania tetheringiem (strategia / interfejs `TetheringBackend`):**
-   - `LegacyTetheringBackend` (API 19–29): obecna refleksja (`setWifiApEnabled` / `OreoWiFiManager`).
-   - `ShizukuTetheringBackend` (API 30+): wywołanie `TetheringManager` / komend systemowych przez Shizuku.
-   - `RootTetheringBackend` (API 30+, opcjonalnie): przez `libsu`.
-   - `FallbackNotificationBackend`: otwarcie `Settings.ACTION_TETHER_SETTINGS`, jeśli brak uprawnień.
-2. **Poprawki kompatybilności z Android 12–14:**
-   - Dodanie `SCHEDULE_EXACT_ALARM` (lub zamiana `setExactAndAllowWhileIdle` na `setAndAllowWhileIdle` / `WorkManager` w `BootCompletedReceiver`).
-   - Usunięcie `CONNECTIVITY_CHANGE` z manifestu i użycie `ConnectivityManager.registerDefaultNetworkCallback()`.
-   - Dodanie `android:foregroundServiceType` w `AndroidManifest.xml` (przed przejściem na `targetSdk 34`).
-   - Usunięcie `DexMaker` na Android 14+ (lub oznaczenie pliku `.dex` jako read-only `setReadOnly()`).
-   - Obsługa przypadku, gdy `BluetoothAdapter.enable()`/`disable()` zwraca `false` na Android 13+.
-   - Zastąpienie `org.apache.http.*` w `GoogleGeoLocationProvider.java` przez `HttpURLConnection` / `OkHttp`.
-3. **Nowszy toolchain:**
-   - Obecnie na branchu `ver_0.1.0` projekt buduje się i przechodzi testy jednostkowe na **AGP 8.1.4 + Gradle 8.2 + JDK 17 + Firebase Crashlytics**.
-   - Można opcjonalnie podnieść AGP do **8.7.x** + Gradle **8.9**, przygotowując się do `compileSdk 34`/`35`.
+SQLite tables managed by `DBManager`:
+- `WiFiTethering` — saved hotspot SSID/configuration profiles.
+- `SimCard` — whitelisted SIM card serial numbers and labels.
+- `Bluetooth` — configured Bluetooth trigger devices.
+- `Cellular` / `CellGroup` — cellular tower trigger rules and coordinates.
+- `Cron` — scheduled ON/OFF rules.
+
+**TODO:** _Document schema fields and retention/backup expectations._
 
 ---
 
-## 6. Stan zmian na branchu `ver_0.1.0`
+## 4. Screens & Components
 
-W ramach bieżącej sesji wykonano już:
-- Migrację `compileSdk` / `targetSdk` z `27` → `33` (`minSdk` → `19`, usunięto `maxSdkVersion 27`).
-- Usunięcie `jcenter()` i wyłączonego pluginu `io.fabric` (Fabric Crashlytics).
-- Zastąpienie Fabric Crashlytics przez **Firebase Crashlytics** (BoM `32.7.0`).
-- Migrację `com.android.support.*` → **AndroidX**.
-- Aktualizację `PendingIntent` o `FLAG_IMMUTABLE` dla API 23+/31+.
-- Dodanie uprawnień `FOREGROUND_SERVICE`, `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS` oraz `android:exported` w `AndroidManifest.xml`.
-- Żądanie `BLUETOOTH_CONNECT` (API 31+) i `POST_NOTIFICATIONS` (API 33+) w `StartActivity.java`.
-- Konfigurację **Gradle Wrapper 8.2** oraz **GitHub Actions CI** (`.github/workflows/android-ci.yml`) i usunięcie `.travis.yml` / `azure-pipelines.yml`.
-- Naprawę testów jednostkowych pod Robolectric 4.10.3 (`@Config(sdk = 28)` i `RuntimeEnvironment.getApplication()`).
-- Poprawę literówek w `strings.xml` i `README.md`.
-- Weryfikację lokalną z JDK 17: **`./gradlew assembleDebug testDebugUnitTest --no-daemon` → `BUILD SUCCESSFUL`**.
+| Component | Type | Purpose |
+|---|---|---|
+| `StartActivity` | Activity (exported) | Permission & Shizuku onboarding launcher |
+| `MainActivity` | Activity | Main settings screen & service control |
+| `AboutActivity` | Activity | App version & author info |
+| `ScheduleActivity` | Activity | Time scheduler configuration |
+| `SimCardListActivity` | Activity | SIM card whitelist management |
+| `ConfigurationActivity` | Activity (exported) | Home screen widget configuration |
+| `LogActivity` | Activity | In-app diagnostic log viewer |
+| `TetheringService` | Service | Core foreground automation engine |
+| `WidgetService` | IntentService | Handles widget click actions |
 
 ---
 
-## 7. Project Requirements (Wymagania projektowe)
+## 5. Known Platform Constraints (Android 10–13+)
 
-- **Language policy:** All source files, code comments, commit messages, resource strings, and project documentation (including Markdown files) **must always be written in English**.
+- **WiFi Tethering:** Requires `TETHER_PRIVILEGED` on API 30+; handled via **Shizuku** (no root) or falls back to system `TETHER_SETTINGS`.
+- **Mobile Data Toggle:** Blocked for standard apps since API 21; requires Shizuku (`svc data`) or root.
+- **WiFi Toggle (`setWifiEnabled`):** Blocked for `targetSdk >= 29`; requires Shizuku (`svc wifi`).
+- **Bluetooth Toggle (`enable`/`disable`):** Blocked for `targetSdk >= 33`; requires Shizuku (`svc bluetooth`).
+- **SIM Serial Number (`getSimSerialNumber`):** Blocked for non-privileged apps since API 29.
+- **Background `CONNECTIVITY_CHANGE`:** Ignored for manifest receivers since API 26.
+- **Exact Alarms:** Subject to `canScheduleExactAlarms()` on API 31+.
 
+---
+
+## 6. Non-Functional Requirements
+
+- **No-Root Requirement:** The application must operate without requiring device root access.
+- **Testing:** See [TESTING.md](TESTING.md) for the unit, integration, and functional testing strategy.
+- **TODO:** _Add release versioning, signing, and store publishing requirements._

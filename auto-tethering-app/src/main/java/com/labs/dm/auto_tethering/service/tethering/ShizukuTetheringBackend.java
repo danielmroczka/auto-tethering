@@ -43,10 +43,21 @@ public class ShizukuTetheringBackend implements TetheringBackend {
         if (enable) {
             setWifiEnabled(false);
         }
-        // Uses shell-level wifi softap command available on Android 11+ (requires no root).
-        String[] cmd = enable
-                ? new String[]{"cmd", "wifi", "start-softap", "AutoTethering"}
-                : new String[]{"cmd", "wifi", "stop-softap"};
+        // Android 11+ shell syntax: cmd wifi start-softap <ssid> (open|wpa2|wpa3|wpa3_transition) [<passphrase>]
+        String[] cmd;
+        if (enable) {
+            String ssid = (netConfig != null && netConfig.SSID != null && !netConfig.SSID.isEmpty())
+                    ? netConfig.SSID
+                    : "AutoTethering";
+            String key = (netConfig != null && netConfig.preSharedKey != null) ? netConfig.preSharedKey : "";
+            if (!key.isEmpty()) {
+                cmd = new String[]{"cmd", "wifi", "start-softap", ssid, "wpa2", key};
+            } else {
+                cmd = new String[]{"cmd", "wifi", "start-softap", ssid, "open"};
+            }
+        } else {
+            cmd = new String[]{"cmd", "wifi", "stop-softap"};
+        }
         if (runShellCommand(cmd) != null) {
             MyLog.i(TAG, "WiFi tethering set to " + enable + " via Shizuku");
             return true;

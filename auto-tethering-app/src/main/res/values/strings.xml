@@ -59,7 +59,7 @@
     <string name="inserted.blocked.simcard">Inserted SIM card is blocked by the settings or network is unavailable!
     </string>
     <string name="revert.state.summary">Restore network state before running the service</string>
-    <string name="title_activity_sim_card_list">SimCardListActivity</string>
+    <string name="title_activity_sim_card_list">SIM card whitelist</string>
     <string name="roaming.service.disabled">Service disabled due to roaming network</string>
     <string name="simcard.service.disabled">Service disabled due to using restricted SIM card</string>
     <string name="activate.keep.service.title">Service in background</string>
@@ -74,7 +74,7 @@
     <string name="repeat_weekly_on">Repeat weekly on:</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
-    <string name="donot_remind">Don\'t Remind</string>
+    <string name="donot_remind">Don\'t remind</string>
     <string name="on_startup_disable">Startup application has been disabled. Service won\'t start up on system boot.
     </string>
     <string name="on_startup_enable">Startup application on boot has been enabled</string>
@@ -109,5 +109,16 @@
 
     <string name="applink">You may find more details on: <a href="https://play.google.com/store/apps/details?id=com.labs.dm.auto_tethering">Auto WiFi Tethering on Google Play</a>
 </string>
+    <string name="permission_write_title">System settings permission</string>
+    <string name="permission_required_message">To run properly, this app requires all requested permissions.\nDo you want to grant them again? Otherwise, the app will close.</string>
+    <string name="shizuku_required_title">Shizuku required for Android 11+</string>
+    <string name="shizuku_required_message">On Android 11 and newer, automatic WiFi tethering without root requires Shizuku. Install it from Google Play or continue in manual fallback mode.</string>
+    <string name="shizuku_install">Install Shizuku</string>
+    <string name="continue_label">Continue</string>
+    <string name="permission_dialog_intro">Auto WiFi Tethering needs permission to modify system settings so it can manage your hotspot automatically.</string>
+    <string name="permission_dialog_list_title">Required permissions:</string>
+    <string name="permission_dialog_list_items">• Modify system settings\n• Location (for cellular tower &amp; WiFi triggers)\n• Phone state (for SIM whitelist &amp; roaming checks)</string>
+    <string name="permission_dialog_outro">Tap “Open settings” to grant access. Without these permissions, the app will close.</string>
+    <string name="open_settings">Open settings</string>
 </resources>
 

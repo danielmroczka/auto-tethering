@@ -18,14 +18,19 @@ import android.view.LayoutInflater;
 import android.view.View;
 
 import com.labs.dm.auto_tethering.R;
+import com.labs.dm.auto_tethering.service.tethering.ShizukuTetheringBackend;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import rikka.shizuku.Shizuku;
 
 public class StartActivity extends Activity {
 
     static final int MY_PERMISSIONS_MANAGE_WRITE_SETTINGS = 100;
     static final int MY_PERMISSIONS_REQUEST = 70;
+    static final int MY_PERMISSIONS_SHIZUKU = 110;
+    private static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
 
     private boolean hasWritePermission = false;
     private boolean hasLocationPermission = true;
@@ -48,20 +53,27 @@ public class StartActivity extends Activity {
                 if (!infoDisplayed) {
                     LayoutInflater li = LayoutInflater.from(this);
                     final View promptsView = li.inflate(R.layout.permission_dialog, null);
-                    AlertDialog dlg = new AlertDialog.Builder(this).create();
-                    dlg.setTitle("Write permission request");
-                    dlg.setView(promptsView);
-                    dlg.setButton("OK", new DialogInterface.OnClickListener() {
-                        @Override
-                        public void onClick(DialogInterface dialog, int which) {
-                            dialog.dismiss();
-                            hasWritePermission = false;
-                            Intent intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName()));
-                            startActivityForResult(intent, MY_PERMISSIONS_MANAGE_WRITE_SETTINGS);
-                        }
-                    });
-
-                    dlg.show();
+                    new AlertDialog.Builder(this)
+                            .setTitle(R.string.permission_write_title)
+                            .setView(promptsView)
+                            .setCancelable(false)
+                            .setPositiveButton(R.string.open_settings, new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    dialog.dismiss();
+                                    hasWritePermission = false;
+                                    Intent intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName()));
+                                    startActivityForResult(intent, MY_PERMISSIONS_MANAGE_WRITE_SETTINGS);
+                                }
+                            })
+                            .setNegativeButton(R.string.exit, new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    dialog.dismiss();
+                                    finish();
+                                }
+                            })
+                            .show();
                     infoDisplayed = true;
                 } else {
                     hasWritePermission = false;
@@ -112,7 +124,7 @@ public class StartActivity extends Activity {
 
         new AlertDialog.Builder(StartActivity.this)
                 .setTitle(R.string.warning)
-                .setMessage("To properly running application you have to grant all required permission\nDo you want to grant them again otherwise application will be closed?")
+                .setMessage(R.string.permission_required_message)
                 .setIcon(android.R.drawable.ic_dialog_alert)
                 .setPositiveButton(R.string.yes, new DialogInterface.OnClickListener() {
                     @Override
@@ -160,6 +172,49 @@ public class StartActivity extends Activity {
     }
 
     private void onGrantedPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !ShizukuTetheringBackend.isAvailable()) {
+            try {
+                if (Shizuku.pingBinder() && !Shizuku.isPreV11()) {
+                    if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                        Shizuku.addRequestPermissionResultListener(new Shizuku.OnRequestPermissionResultListener() {
+                            @Override
+                            public void onRequestPermissionResult(int requestCode, int grantResult) {
+                                Shizuku.removeRequestPermissionResultListener(this);
+                                openMainActivity();
+                            }
+                        });
+                        Shizuku.requestPermission(MY_PERMISSIONS_SHIZUKU);
+                        return;
+                    }
+                } else if (!isShizukuInstalled()) {
+                    new AlertDialog.Builder(this)
+                            .setTitle(R.string.shizuku_required_title)
+                            .setMessage(R.string.shizuku_required_message)
+                            .setPositiveButton(R.string.shizuku_install, new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    openShizukuStorePage();
+                                    openMainActivity();
+                                }
+                            })
+                            .setNegativeButton(R.string.continue_label, new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    openMainActivity();
+                                }
+                            })
+                            .setCancelable(false)
+                            .show();
+                    return;
+                }
+            } catch (Throwable ignored) {
+                // Proceed to MainActivity in fallback mode
+            }
+        }
+        openMainActivity();
+    }
+
+    private void openMainActivity() {
         new Handler().post(new Runnable() {
             @Override
             public void run() {
@@ -167,6 +222,23 @@ public class StartActivity extends Activity {
                 finish();
             }
         });
+    }
+
+    private boolean isShizukuInstalled() {
+        try {
+            getPackageManager().getPackageInfo(SHIZUKU_PACKAGE, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private void openShizukuStorePage() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + SHIZUKU_PACKAGE)));
+        } catch (Exception e) {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + SHIZUKU_PACKAGE)));
+        }
     }
 
     public void onClick(View view) {

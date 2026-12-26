@@ -74,7 +74,7 @@
                 <CheckBoxPreference
                     android:icon="@drawable/ic_battery_level"
                     android:key="usb.off.battery.lvl"
-                    android:summary="Stop tethering when battery is below the level"
+                    android:summary="Stop tethering when battery is below this level"
                     android:title="Battery level" />
                 <EditTextPreference
                     android:defaultValue="15"
@@ -97,7 +97,7 @@
                     <CheckBoxPreference
                         android:defaultValue="false"
                         android:key="usb.deactivate.on.disconnect"
-                        android:summary="Deactivate tethering once power disconnected" />
+                        android:summary="Deactivate tethering when power is disconnected" />
                     <CheckBoxPreference
                         android:defaultValue="false"
                         android:key="usb.internet.force.on"
@@ -105,7 +105,7 @@
                     <CheckBoxPreference
                         android:defaultValue="false"
                         android:key="usb.internet.force.off"
-                        android:summary="Disconnect internet once power disconnected" />
+                        android:summary="Disconnect internet when power is disconnected" />
                 </PreferenceCategory>
             </PreferenceScreen>
 
@@ -190,13 +190,13 @@
                 android:defaultValue="true"
                 android:icon="@drawable/ic_roaming"
                 android:key="activate.on.roaming.home.country"
-                android:summary="Tether while roaming only within the Home Country"
+                android:summary="Tether while roaming within your home country"
                 android:title="National roaming" />
             <CheckBoxPreference
                 android:defaultValue="false"
                 android:icon="@drawable/ic_roaming"
                 android:key="activate.on.roaming"
-                android:summary="Tether while roaming outside the Home Country"
+                android:summary="Tether while roaming outside your home country"
                 android:title="International roaming" />
         </PreferenceCategory>
 
@@ -252,8 +252,8 @@
                 android:title="Monitoring data usage">
                 <CheckBoxPreference
                     android:key="data.limit.on"
-                    android:summary="Turn off tethering once data usage exceed the limit"
-                    android:title="Data usage limit on" />
+                    android:summary="Turn off tethering once data usage exceeds the limit"
+                    android:title="Enable data usage limit" />
                 <EditTextPreference
                     android:defaultValue="1000"
                     android:dependency="data.limit.on"

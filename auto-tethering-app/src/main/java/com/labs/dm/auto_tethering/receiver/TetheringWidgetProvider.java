@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.preference.PreferenceManager;
 import android.widget.RemoteViews;
@@ -59,7 +60,7 @@ public class TetheringWidgetProvider extends AppWidgetProvider {
             int clickCount = context.getSharedPreferences("widget", MODE_PRIVATE).getInt("clicks", 0);
             context.getSharedPreferences("widget", MODE_PRIVATE).edit().putInt("clicks", ++clickCount).apply();
 
-            final Handler handler = new Handler() {
+            final Handler handler = new Handler(Looper.getMainLooper()) {
                 @Override
                 public void handleMessage(Message msg) {
                     int clickCount = context.getSharedPreferences("widget", MODE_PRIVATE).getInt("clicks", 0);
