@@ -8,12 +8,12 @@ In this way phone is working as router just after switched it on without any add
 
 Min. required Android version: 2.3 (less features but more devices supported). Rooting phone is not required.
 
-Some of implemented features:
-- [x] starts immediately after operation system boot (you don't have to switch on manually tethering and internet connection on your mobile phone)
-- [x] scheduler - you can define when your router will be switched off (i.e. during the night to safe the energy)
-- [x] if no one is using router for configured time internet connection and tethering could be switched off
-- [x] SIM card's whitelist - you may define for which SIM card you want to enable this features (for others SIM card's service will be disabled to protect you from the additional costs)
-- [x] checks permanently if your internet connection is active and reconnect if it has been lost
+Some of the implemented features:
+- [x] starts immediately after operating system boot (you don't have to switch on tethering and internet connection manually on your mobile phone)
+- [x] scheduler - you can define when your router will be switched off (i.e. during the night to save energy)
+- [x] if no one is using the router for a configured time, internet connection and tethering can be switched off
+- [x] SIM card whitelist - you may define for which SIM card you want to enable these features (for other SIM cards the service will be disabled to protect you from additional costs)
+- [x] checks permanently if your internet connection is active and reconnects if it has been lost
 - [x] option to disable while roaming (National and International)
 - [x] change status notifications
 - [x] android widget 
@@ -22,8 +22,8 @@ Some of implemented features:
 Features still under development:
 - [x] tethering activation on Bluetooth connection (possibility to configure up to 3 devices)
 - [x] tethering activation on USB or AC charger connection
-- [x] control data usage and deactivates tethering once the limit is exceeded
-- [x] monitoring battery temperature and suspend tethering if limit exceeds
+- [x] controls data usage and deactivates tethering once the limit is exceeded
+- [x] monitors battery temperature and suspends tethering if the limit is exceeded
 - [x] activate/deactivate tethering on configured cellular networks
 - [x] stores up to 10 WiFi tethering settings and selects one as default
 
@@ -42,8 +42,8 @@ Example of [gradle.properties](https://gist.github.com/danielmroczka/b93eb61e458
 More about signing apk files you may find [here](http://developer.android.com/tools/publishing/app-signing.html)
 
 Application is using [OpenCellID API](http://opencellid.org/) and therefore it requires to create account and provide API_KEY.
-Once you get a key you need create a file in root folder of project [api.key](https://gist.github.com/danielmroczka/e9eaf9baf821eb5ad180913485018c6d) and add line OPEN_CELL_ID_API_KEY=<your key>
-Otherwise application cannot retrieve cellular towers location.
+Once you get a key you need to create a file in the root folder of the project [api.key](https://gist.github.com/danielmroczka/e9eaf9baf821eb5ad180913485018c6d) and add line OPEN_CELL_ID_API_KEY=<your key>
+Otherwise the application cannot retrieve cellular tower location.
 
 ## Google Play app
-Built application you may install here: [Auto WiFi Tethering](https://play.google.com/store/apps/details?id=com.labs.dm.auto_tethering)
+You may install the built application here: [Auto WiFi Tethering](https://play.google.com/store/apps/details?id=com.labs.dm.auto_tethering)

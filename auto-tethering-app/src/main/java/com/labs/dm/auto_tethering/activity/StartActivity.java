@@ -11,20 +11,16 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
-import android.support.annotation.NonNull;
-import android.support.v4.app.ActivityCompat;
-import android.support.v4.content.ContextCompat;
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import android.view.LayoutInflater;
 import android.view.View;
 
-import com.crashlytics.android.Crashlytics;
-import com.labs.dm.auto_tethering.BuildConfig;
 import com.labs.dm.auto_tethering.R;
 
 import java.util.ArrayList;
 import java.util.List;
-
-import io.fabric.sdk.android.Fabric;
 
 public class StartActivity extends Activity {
 
@@ -38,9 +34,6 @@ public class StartActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (!BuildConfig.DEBUG) {
-            Fabric.with(this, new Crashlytics());
-        }
         setWritePermission();
     }
 
@@ -84,7 +77,16 @@ public class StartActivity extends Activity {
     }
 
     private void setLocationsPermission() {
-        String[] permissionsToGrant = new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.READ_PHONE_STATE};
+        List<String> permissionsToGrant = new ArrayList<>();
+        permissionsToGrant.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        permissionsToGrant.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        permissionsToGrant.add(Manifest.permission.READ_PHONE_STATE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            permissionsToGrant.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissionsToGrant.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
         hasLocationPermission = true;
         List<String> perms = new ArrayList<>();
 

@@ -2,7 +2,7 @@ package com.labs.dm.auto_tethering;
 
 import android.util.Log;
 
-import com.crashlytics.android.Crashlytics;
+import com.google.firebase.crashlytics.FirebaseCrashlytics;
 
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -76,7 +76,7 @@ public class MyLog {
     public static void e(String tag, Exception ex, boolean sendToCrashlytics) {
         e(tag, ex != null ? ex.getMessage() : "exception is null!");
         if (sendToCrashlytics && !BuildConfig.DEBUG && ex != null) {
-            Crashlytics.logException(ex);
+            FirebaseCrashlytics.getInstance().recordException(ex);
         }
     }
 

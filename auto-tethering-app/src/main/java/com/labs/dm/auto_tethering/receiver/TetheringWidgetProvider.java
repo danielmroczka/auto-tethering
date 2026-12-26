@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Message;
 import android.preference.PreferenceManager;
@@ -14,6 +15,7 @@ import android.widget.RemoteViews;
 
 import com.labs.dm.auto_tethering.MyLog;
 import com.labs.dm.auto_tethering.R;
+import com.labs.dm.auto_tethering.Utils;
 import com.labs.dm.auto_tethering.activity.ConfigurationActivity;
 import com.labs.dm.auto_tethering.service.ServiceHelper;
 import com.labs.dm.auto_tethering.service.WidgetService;
@@ -43,7 +45,8 @@ public class TetheringWidgetProvider extends AppWidgetProvider {
             Intent intent = new Intent(context, getClass());
             intent.setAction("widget.click");
             intent.putExtra(EXTRA_APPWIDGET_ID, widgetId);
-            PendingIntent pendingIntent = PendingIntent.getBroadcast(context, widgetId, intent, 0);
+            PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                    context, widgetId, intent, Utils.immutablePendingIntentFlags(0));
             remoteViews.setOnClickPendingIntent(R.id.widget_layout, pendingIntent);
             appWidgetManager.updateAppWidget(widgetId, remoteViews);
         }

@@ -8,7 +8,7 @@ import android.preference.CheckBoxPreference;
 import android.preference.Preference;
 import android.preference.PreferenceCategory;
 import android.preference.PreferenceScreen;
-import android.support.v4.app.ActivityCompat;
+import androidx.core.app.ActivityCompat;
 import android.telephony.TelephonyManager;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -38,7 +38,11 @@ public class RegisterAddSimCardListenerHelper extends AbstractRegisterHelper {
         final TelephonyManager tMgr = (TelephonyManager) activity.getSystemService(TELEPHONY_SERVICE);
         String ssn = "";
         if (ActivityCompat.checkSelfPermission(activity, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
-            ssn = tMgr.getSimSerialNumber();
+            try {
+                ssn = tMgr.getSimSerialNumber();
+            } catch (SecurityException ignored) {
+                ssn = "";
+            }
         }
         boolean status = db.isOnWhiteList(ssn);
 
@@ -105,7 +109,12 @@ public class RegisterAddSimCardListenerHelper extends AbstractRegisterHelper {
 
     private void addSimCard(String number) {
         final TelephonyManager tMgr = (TelephonyManager) activity.getSystemService(TELEPHONY_SERVICE);
-        final String ssn = tMgr.getSimSerialNumber();
+        String ssn = "";
+        try {
+            ssn = tMgr.getSimSerialNumber();
+        } catch (SecurityException ignored) {
+            ssn = "";
+        }
 
         boolean isAlreadyAdded = db.isOnWhiteList(ssn);
         if (isAlreadyAdded) {
@@ -113,7 +122,7 @@ public class RegisterAddSimCardListenerHelper extends AbstractRegisterHelper {
             return;
         }
 
-        SimCard simcard = new SimCard(tMgr.getSimSerialNumber(), number, 0);
+        SimCard simcard = new SimCard(ssn, number, 0);
         if (db.addSimCard(simcard) > 0) {
             prepare();
         }

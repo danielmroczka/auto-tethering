@@ -20,8 +20,8 @@ import android.preference.PreferenceManager;
 import android.widget.Toast;
 
 import com.labs.dm.auto_tethering.MyLog;
-import com.labs.dm.auto_tethering.service.oreo.OnStartTetheringCallback;
-import com.labs.dm.auto_tethering.service.oreo.OreoWiFiManager;
+import com.labs.dm.auto_tethering.service.tethering.TetheringBackend;
+import com.labs.dm.auto_tethering.service.tethering.TetheringBackendFactory;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -54,19 +54,11 @@ public class ServiceHelper {
      * @return
      */
     public boolean isTetheringWiFi() {
-        try {
-            final Method method = wifiManager.getClass().getDeclaredMethod("isWifiApEnabled");
-            method.setAccessible(true);
-            return (Boolean) method.invoke(wifiManager);
-        } catch (IllegalAccessException ex) {
-            MyLog.e(TAG, ex);
-        } catch (InvocationTargetException ex) {
-            MyLog.e(TAG, ex);
-        } catch (NoSuchMethodException ex) {
-            MyLog.e(TAG, ex);
-        }
+        return getBackend().isTetheringWiFi();
+    }
 
-        return false;
+    private TetheringBackend getBackend() {
+        return TetheringBackendFactory.create(context);
     }
 
     /**
@@ -139,70 +131,19 @@ public class ServiceHelper {
      * @param enable
      */
     public void setWifiTethering(boolean enable, WifiConfiguration netConfig) {
-        if (enable) {
-            wifiManager.setWifiEnabled(false);
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            Method[] methods = wifiManager.getClass().getDeclaredMethods();
-            for (Method method : methods) {
-                if (method.getName().equals("setWifiApEnabled")) {
-                    try {
-                        MyLog.i(TAG, "setWifiTethering to " + enable);
-                        method.invoke(wifiManager, netConfig, enable);
-                    } catch (Exception ex) {
-                        MyLog.e(TAG, "Switch on tethering", ex);
-                        Toast.makeText(context, ex.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                    break;
-                }
-            }
-        } else {
-            OreoWiFiManager oreoWifiManager = new OreoWiFiManager(context.getApplicationContext());
-            OnStartTetheringCallback callback = new OnStartTetheringCallback() {
-                @Override
-                public void onTetheringStarted() {
-                    Toast.makeText(context, "Oreo tethering On", Toast.LENGTH_LONG).show();
-                }
-
-                @Override
-                public void onTetheringFailed() {
-                    Toast.makeText(context, "Oreo tethering failed", Toast.LENGTH_LONG).show();
-                }
-            };
-            if (enable) {
-                oreoWifiManager.startTethering(callback, null);
-            } else {
-                oreoWifiManager.stopTethering();
-            }
-        }
+        TetheringBackend backend = getBackend();
+        MyLog.i(TAG, "setWifiTethering(" + enable + ") via " + backend.getName());
+        backend.setWifiTethering(enable, netConfig);
     }
 
     /**
-     * Connecting to internet through mobile phone
-     * Works only for Android < 5.0
+     * Connecting to internet through mobile phone.
+     * Uses Shizuku on Android 5.0+ when available; legacy reflection on Android < 5.0.
      *
      * @param enabled
      */
     public void setMobileDataEnabled(boolean enabled) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            MyLog.e(TAG, "Unimplemented setMobileDataEnabled on Android 5.0!");
-            return;
-        }
-        final ConnectivityManager conman = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-        try {
-            final Class conmanClass = Class.forName(conman.getClass().getName());
-            final Field iConnectivityManagerField = conmanClass.getDeclaredField("mService");
-            iConnectivityManagerField.setAccessible(true);
-            final Object iConnectivityManager = iConnectivityManagerField.get(conman);
-            final Class iConnectivityManagerClass = Class.forName(iConnectivityManager.getClass().getName());
-            final Method setMobileDataEnabledMethod = iConnectivityManagerClass.getDeclaredMethod("setMobileDataEnabled", Boolean.TYPE);
-            setMobileDataEnabledMethod.setAccessible(true);
-
-            setMobileDataEnabledMethod.invoke(iConnectivityManager, enabled);
-        } catch (Exception e) {
-            MyLog.e(TAG, "Changing mobile connection state", e);
-            Toast.makeText(context, e.getMessage(), Toast.LENGTH_LONG).show();
-        }
+        getBackend().setMobileDataEnabled(enabled);
     }
 
     private WifiConfiguration getWifiApConfiguration() {
@@ -296,14 +237,7 @@ public class ServiceHelper {
     }
 
     public void setBluetoothStatus(boolean bluetoothStatus) {
-        BluetoothAdapter mBluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
-        if (mBluetoothAdapter != null) {
-            if (bluetoothStatus && !mBluetoothAdapter.isEnabled()) {
-                mBluetoothAdapter.enable();
-            } else if (!bluetoothStatus && mBluetoothAdapter.isEnabled()) {
-                mBluetoothAdapter.disable();
-            }
-        }
+        getBackend().setBluetoothEnabled(bluetoothStatus);
     }
 
     private void setBlockingBluetoothStatus(boolean bluetoothStatus) {
@@ -335,7 +269,7 @@ public class ServiceHelper {
     }
 
     public void enableWifi() {
-        wifiManager.setWifiEnabled(true);
+        getBackend().setWifiEnabled(true);
     }
 
     public boolean isWifiEnabled() {

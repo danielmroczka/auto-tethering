@@ -2,7 +2,7 @@ package com.labs.dm.auto_tethering.service.oreo;
 
 import android.content.Context;
 import android.os.Build;
-import android.support.annotation.RequiresApi;
+import androidx.annotation.RequiresApi;
 
 import com.android.dx.Code;
 import com.android.dx.DexMaker;
@@ -14,10 +14,6 @@ import com.android.dx.TypeId;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Modifier;
-
-/**
- * Created by jonro on 19/03/2018.
- */
 
 final class CallbackMaker {
     private static final String ON_TETHERING_STARTED_METHOD = "onTetheringStarted";

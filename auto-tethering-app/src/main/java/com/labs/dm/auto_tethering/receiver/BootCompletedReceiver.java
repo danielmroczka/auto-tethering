@@ -37,14 +37,18 @@ public class BootCompletedReceiver extends BroadcastReceiver {
         } else {
             AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             Intent mStartActivity = new Intent(context, MainActivity.class);
-            PendingIntent onPendingIntent = PendingIntent.getActivity(context, 123456, mStartActivity, PendingIntent.FLAG_CANCEL_CURRENT);
+            PendingIntent onPendingIntent = PendingIntent.getActivity(
+                    context, 123456, mStartActivity, Utils.immutablePendingIntentFlags(PendingIntent.FLAG_CANCEL_CURRENT));
 
-            if (SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delay * 1000L, onPendingIntent);
+            long triggerAt = System.currentTimeMillis() + delay * 1000L;
+            if (SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, onPendingIntent);
+            } else if (SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, onPendingIntent);
             } else if (SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                alarmManager.setExact(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delay * 1000L, onPendingIntent);
+                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, onPendingIntent);
             } else {
-                alarmManager.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delay * 1000L, onPendingIntent);
+                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, onPendingIntent);
             }
 
         }
